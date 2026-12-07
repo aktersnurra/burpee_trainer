@@ -2,8 +2,7 @@ defmodule BurpeeTrainer.Mcp.Workouts do
   @moduledoc """
   Workouts as Claude reads and writes them. Claude writes the authoring form documented in
   `burpee://workout-format` (what the workout asks for, and phases of sets with their rests,
-  each exact or a share); the app fits the rests, checks and compiles it exactly as it does
-  for its own coach, and stores the exact definition. Reading a workout gives the exact
+  each exact or a share); the app fits the rests, checks and compiles it, and stores the exact definition. Reading a workout gives the exact
   definition and an `editable` authoring form whose rests are the stored ones, exact, so
   sending it back unchanged stores an equal workout.
   """

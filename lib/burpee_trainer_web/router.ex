@@ -86,7 +86,6 @@ defmodule BurpeeTrainerWeb.Router do
       session: {BurpeeTrainerWeb.StartChoices, :session, []} do
       live("/", HomeLive, :home)
       live("/progress", HomeLive, :history)
-      live("/coach", HomeLive, :coach)
       live("/session/:session_id", SessionLive, :show)
       live("/videos/:video_id/session/:session_id", VideoLive.Show, :session)
     end

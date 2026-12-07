@@ -1,15 +1,13 @@
 defmodule BurpeeTrainerWeb.HomeFirstUseTest do
   use BurpeeTrainerWeb.ConnCase, async: false
-  use Oban.Testing, repo: BurpeeTrainer.Repo, engine: Oban.Engines.Lite
 
   import Ecto.Query
   import Phoenix.LiveViewTest
-  import BurpeeTrainerWeb.StudioHelpers
   import BurpeeTrainer.Fixtures
 
   alias BurpeeTrainer.Repo
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Coach.{Policy, PlanNextWorkoutJob}
+  alias BurpeeTrainer.Coach.Policy
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -24,20 +22,6 @@ defmodule BurpeeTrainerWeb.HomeFirstUseTest do
     assert has_element?(view, "#home-action[aria-label='Start workout'] .hero-play-solid")
     assert render(view) =~ "Starter Six-Count"
     refute has_element?(view, "#home-bootstrap-form")
-  end
-
-  # Planning follows events (a completed or logged session, Retry); opening the app is not
-  # one, even on a day that shows the fallback.
-  test "opening Home never plans", %{conn: conn, user: user} do
-    free_form_session_fixture(user, %{
-      completed_at: DateTime.add(DateTime.utc_now(:second), -2, :day)
-    })
-
-    {:ok, view, _html} = live(conn, ~p"/")
-    assert has_element?(view, "[data-home-state=start] [data-primary-action=start]")
-    {:ok, _view, _html} = live(conn, ~p"/")
-
-    assert all_enqueued(worker: PlanNextWorkoutJob) == []
   end
 
   test "Home shows the planner's reason under the workout", %{conn: conn, user: user} do
@@ -62,7 +46,7 @@ defmodule BurpeeTrainerWeb.HomeFirstUseTest do
     plan = plan_fixture(user, %{target_reps: 10})
     {:ok, view, _} = live(conn, ~p"/")
     view |> element("#home-summary") |> render_click()
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     {:ok, _} = BurpeeTrainer.Workouts.archive_plan(Scope.for_user(user), plan.id)
 
     view |> element("#home-delete-workout-#{plan.id}") |> render_click()

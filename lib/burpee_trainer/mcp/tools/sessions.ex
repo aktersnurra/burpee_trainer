@@ -234,10 +234,8 @@ end
 
 defmodule BurpeeTrainer.Mcp.Tools.DeleteSession do
   @behaviour BurpeeTrainer.Coach.Tool
-  alias BurpeeTrainer.Coach.{SummaryJob, Tool}
+  alias BurpeeTrainer.Coach.Tool
   alias BurpeeTrainer.Workouts
-
-  require Logger
 
   def name, do: "delete_session"
 
@@ -251,10 +249,6 @@ defmodule BurpeeTrainer.Mcp.Tools.DeleteSession do
   def call(scope, %{"id" => id} = args, _) when is_integer(id) and map_size(args) == 1 do
     case Workouts.delete_session(scope, id) do
       {:ok, _deleted} ->
-        with {:error, reason} <- SummaryJob.admit(scope) do
-          Logger.warning("coach_summary_not_admitted trigger=delete reason=#{inspect(reason)}")
-        end
-
         {:ok, %{"deleted" => id}}
 
       {:error, _} ->

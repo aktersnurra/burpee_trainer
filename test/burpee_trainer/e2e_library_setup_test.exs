@@ -6,7 +6,6 @@ defmodule BurpeeTrainer.E2ELibrarySetupTest do
   alias BurpeeTrainer.TestSupport.IsolatedMigrationRepo
 
   alias BurpeeTrainer.Workouts.{
-    CoachRecommendation,
     PoseCaptureRun,
     PoseTraceChunk,
     WorkoutPlan,
@@ -21,7 +20,6 @@ defmodule BurpeeTrainer.E2ELibrarySetupTest do
     available-known-count-video
     started-plan-session
     completed-history
-    provider-failure
   ]
 
   setup do
@@ -826,23 +824,6 @@ defmodule BurpeeTrainer.E2ELibrarySetupTest do
     else
       assert is_nil(session.completed_at)
     end
-  end
-
-  defp assert_persisted_report!("provider-failure", report) do
-    recommendation =
-      IsolatedMigrationRepo.get!(CoachRecommendation, report["recommendation_id"])
-
-    selected = IsolatedMigrationRepo.get!(WorkoutPlan, report["selected_workout_plan_id"])
-    assert recommendation.user_id == report["user_id"]
-    assert recommendation.user_id == report["recommendation_user_id"]
-    assert recommendation.selected_workout_plan_id == selected.id
-    assert is_nil(selected.user_id)
-    assert Atom.to_string(selected.state) == report["selected_plan_state"]
-    assert selected.content_hash == report["selected_plan_content_hash"]
-    assert report["provider_enabled"] == false
-    assert report["provider_result"] == "provider_unavailable"
-    assert report["provider_request_count"] == 0
-    assert report["fallback_available"] == true
   end
 
   defp run_fixture_process(mode, database, extra_env \\ []) do

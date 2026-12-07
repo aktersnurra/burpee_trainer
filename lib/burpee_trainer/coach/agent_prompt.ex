@@ -1,7 +1,8 @@
 defmodule BurpeeTrainer.Coach.AgentPrompt do
-  @moduledoc "Bounded scoped facts shared by conversation, planning, and authoring."
-  alias BurpeeTrainer.Coach.{Memory, Progression, Tools, Policy, Voice}
+  @moduledoc "The planning rules, glossary and bounded scoped facts Claude coaches by (through MCP)."
+  alias BurpeeTrainer.Coach.{Progression, Tools}
   alias BurpeeTrainer.{Levels, Workouts}
+  alias BurpeeTrainer.Workouts.{Fatigue, SetBreakdown}
 
   # How the next session moves on from the last one of its type, designed or picked.
   @progression "The progression decision in context is authoritative: follow its action and " <>
@@ -16,8 +17,8 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
                  "it with shorter sets and fuller recovery inside the same reps and duration."
 
   @planner_task """
-  Plan the athlete's next session. Prefer a saved or built-in workout that fits, with \
-  select_workout; otherwise design one with propose_workout. Base it on their recent \
+  Plan the athlete's next session with plan_next_workout. Prefer a saved or built-in workout \
+  that fits (its workout_id); otherwise design one (its workout). Base it on their recent \
   sessions of this burpee type: stay near the reps they have been doing, and go easier only \
   when their feedback, fatigue or memory gives a reason. A level that lapsed from missed weeks is no \
   reason; they still have the fitness. Never go more than 10% above their best 20-minute reps \
@@ -26,28 +27,6 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
   than 20 minutes, compare its reps per 20 minutes with the landmarks and their recent \
   sessions, fatigue counted: forty minutes holds one and a half times the reps of twenty. #{@progression} The rationale appears under the workout: one sentence in the voice above on why this session \
   suits them now; why, not what, since the name, reps and minutes are shown above it. Finish with one sentence explaining your choice.
-  """
-
-  @planner_create_task """
-  Design the athlete's next session with propose_workout: none of their saved or built-in \
-  workouts suits them today. Never go more than 10% above their best 20-minute reps for \
-  this type in the last eight weeks (with no recent session, above the level after their \
-  current one); easier sessions are fine. For a session longer than 20 minutes, compare its \
-  reps per 20 minutes with the landmarks, fatigue counted: forty minutes holds one and a \
-  half times the reps of twenty. #{@progression} The rationale appears under the workout: one sentence in the voice \
-  above on why this session suits them now; why, not what, since the name, reps and minutes \
-  are shown above it. Finish with one sentence explaining your design.
-  """
-
-  @coach_page_task """
-  Answer the way a coach would across the gym floor, in at most three sentences, starting \
-  from what the athlete just said. When they tell you how a session felt, that something \
-  hurt, or that their week has changed, take it in and say what it means for their next \
-  sessions. Bring in what you remember and their recent sessions only when they bear on \
-  what was said, as someone who knows them would; leave trends, totals and \
-  levels out unless they ask. Ask at most one short question, and only when the answer would \
-  change their training. Use propose_goal only when they ask for a goal; they confirm it \
-  themselves.
   """
 
   @context_glossary """
@@ -81,10 +60,7 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
   within it. A null maximum means establish a baseline within the rep ceiling.
   """
 
-  @doc "Progression guidance shared by saved-workout selection and workout design."
-  def progression_guidance, do: @progression
-
-  @doc "What the planner is asked to do; also the planning rules Claude coaches by."
+  @doc "The planning rules Claude coaches by."
   def planner_task, do: @planner_task
 
   @doc "How to read the context JSON."
@@ -99,7 +75,7 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
       current_level: Workouts.current_level(scope),
       slot: slot,
       progression: slot && progression(scope, slot),
-      recent_sessions: sessions |> Enum.take(10) |> Enum.map(&Tools.History.summary/1),
+      recent_sessions: sessions |> Enum.take(10) |> Enum.map(&session_summary/1),
       landmarks:
         Enum.map(Levels.all_levels(), fn level ->
           %{
@@ -121,52 +97,32 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
     |> Map.put(:slot_reps, Progression.slot_reps(decision, slot.duration_sec))
   end
 
-  # `history` is the conversation so far, as `{message, reply}` pairs, oldest first; the
-  # coach's turns read as it wrote them.
-  def messages(scope, surface, input, slot, history \\ []) do
-    slot =
-      slot ||
-        case Policy.required_slot(scope, DateTime.utc_now(:second)) do
-          {:ok, s} -> s
-          _ -> nil
-        end
+  defp session_summary(s) do
+    camera = camera(s)
 
-    rule =
-      case surface do
-        :planner ->
-          Voice.text() <> "\n" <> @planner_task <> "\n" <> @context_glossary
-
-        :planner_create ->
-          Voice.text() <> "\n" <> @planner_create_task <> "\n" <> @context_glossary
-
-        :coach_page ->
-          Voice.text() <>
-            "\n" <> @coach_page_task <> "\n" <> Memory.guidance() <> "\n" <> @context_glossary
-      end
-
-    # What the coach remembers, frozen for this turn; a write lands at once and reads here
-    # from the next turn.
-    messages = [
-      %{role: "system", content: rule},
-      %{role: "system", content: Memory.snapshot(scope)},
-      %{
-        role: "system",
-        content: Jason.encode!(context(scope, slot))
-      }
-    ]
-
-    if surface == :coach_page do
-      turns =
-        Enum.flat_map(history, fn {message, reply} ->
-          [
-            %{role: "user", content: message},
-            %{role: "assistant", content: Jason.encode!(%{"reply" => reply})}
-          ]
-        end)
-
-      messages ++ turns ++ [%{role: "user", content: input}]
-    else
-      messages
-    end
+    %{
+      "date" => DateTime.to_iso8601(s.completed_at),
+      "type" => Atom.to_string(s.burpee_type),
+      "reps" => s.burpee_count_actual,
+      "reps_planned" => s.burpee_count_planned,
+      "duration_sec" => s.duration_sec_actual,
+      "duration_sec_planned" => s.duration_sec_planned,
+      "pace_sec" =>
+        if(s.burpee_count_actual > 0,
+          do: s.duration_sec_actual / s.burpee_count_actual,
+          else: nil
+        ),
+      "feedback" => Map.take(s, [:mood, :primary_limiter, :preference_feedback]),
+      "fatigue" => Fatigue.summary(s),
+      "window_slack" => camera.window_slack,
+      "fade" => camera.fade,
+      "restart" => camera.restart
+    }
   end
+
+  # Only when the camera caught the opening, as `Fatigue.summary/1` is.
+  defp camera(%{kept_up: kept_up} = s) when is_boolean(kept_up),
+    do: SetBreakdown.for_session(s.cadence_ms, s.program_snapshot)
+
+  defp camera(_s), do: SetBreakdown.for_session(nil, nil)
 end

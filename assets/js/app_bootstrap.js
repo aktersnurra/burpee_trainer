@@ -2,9 +2,7 @@ import "phoenix_html";
 import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 import topbar from "../vendor/topbar";
-import ChatDock from "./hooks/chat_dock.mjs";
 import HomeGestures from "./hooks/home_gestures.mjs";
-import HoldRepeat from "./hooks/hold_repeat.mjs";
 import NumberNudge from "./hooks/number_nudge.mjs";
 import { registerHomeChooserFeedback } from "./hooks/home_chooser_feedback.mjs";
 import HomePendingSession from "./hooks/home_pending_session.mjs";
@@ -31,9 +29,7 @@ export function startApp(PoseTracker) {
 		// the device remembers them now, not as they were when the page loaded.
 		params: () => ({ _csrf_token: csrfToken, start_choices: readStartChoices() }),
 		hooks: {
-			ChatDock,
 			HomeGestures,
-			HoldRepeat,
 			NumberNudge,
 			HomePendingSession,
 			HomeStartChoice,

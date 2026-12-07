@@ -222,7 +222,6 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
           current_scope={@current_scope}
           current_level={@current_level}
           progress_summary={@progress_summary}
-          progress_summary_loading?={@progress_summary_loading?}
           history_streak={@history_streak}
           history_error={@history_error}
           history_available?={@history_available?}

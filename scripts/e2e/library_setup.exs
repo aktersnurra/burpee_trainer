@@ -5,12 +5,9 @@ defmodule BurpeeTrainer.E2E.LibrarySetup do
 
   alias BurpeeTrainer.{Accounts, PlanCompiler, Repo, Videos, Workouts}
   alias BurpeeTrainer.Accounts.{Scope, User}
-  alias BurpeeTrainer.Coach.{Client, Policy}
   alias BurpeeTrainer.PlanCompiler.{ProgramHash, WorkoutDefinition}
 
   alias BurpeeTrainer.Workouts.{
-    CoachRecommendation,
-    Error,
     PoseCaptureRun,
     PoseTraceChunk,
     WorkoutPlan,
@@ -24,9 +21,8 @@ defmodule BurpeeTrainer.E2E.LibrarySetup do
     available-known-count-video
     started-plan-session
     completed-history
-    provider-failure
   ]
-  @mode_usage "published-plan|available-video|available-known-count-video|started-plan-session|completed-history|provider-failure"
+  @mode_usage "published-plan|available-video|available-known-count-video|started-plan-session|completed-history"
 
   @spec run(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def run(mode, options \\ [])
@@ -224,66 +220,6 @@ defmodule BurpeeTrainer.E2E.LibrarySetup do
     end
   end
 
-  defp create_mode_fixture(user, "provider-failure", run_id, _options) do
-    with {:ok, recommendation} <-
-           Workouts.ensure_recommendation(Scope.for_user(user), %{
-             slot_key: "e2e-provider-failure-#{run_id}",
-             slot_date: next_monday(Date.utc_today()),
-             rationale: "Provider disabled; deterministic fallback remains"
-           }) do
-      persisted = Repo.get_by!(CoachRecommendation, id: recommendation.id, user_id: user.id)
-
-      provider_enabled =
-        :burpee_trainer |> Application.get_env(:llm_provider, []) |> Keyword.get(:enabled, false)
-
-      if provider_enabled do
-        {:error, :provider_must_be_disabled}
-      else
-        caller = self()
-
-        req =
-          Req.new(
-            plug: fn conn ->
-              send(caller, :provider_http_requested)
-              Plug.Conn.send_resp(conn, 500, "request must not be reached")
-            end
-          )
-
-        provider_result =
-          Client.chat([], req: req, config: [enabled: false, url: nil, api_key: nil], ledger: %{scope: Scope.for_user(user), purpose: "layout", run_id: Ecto.UUID.generate()})
-
-        request_count =
-          receive do
-            :provider_http_requested -> 1
-          after
-            0 -> 0
-          end
-
-        case provider_result do
-          {:error, %Error{code: :provider_unavailable}} when request_count == 0 ->
-            selected = Repo.get!(WorkoutPlan, persisted.selected_workout_plan_id)
-
-            {:ok,
-             %{
-               recommendation_id: persisted.id,
-               recommendation_user_id: persisted.user_id,
-               selected_workout_plan_id: persisted.selected_workout_plan_id,
-               selected_plan_state: selected.state,
-               selected_plan_content_hash: selected.content_hash,
-               provider_enabled: false,
-               provider_result: "provider_unavailable",
-               provider_request_count: request_count,
-               fallback_available: true,
-               home_url: "/"
-             }}
-
-          _unexpected ->
-            {:error, {:provider_zero_request_contract_failed, provider_result, request_count}}
-        end
-      end
-    end
-  end
-
   defp pose_evidence(session) do
     case Repo.get_by(PoseCaptureRun,
            user_id: session.user_id,
@@ -453,7 +389,6 @@ defmodule BurpeeTrainer.E2E.LibrarySetup do
       ).rows
 
     Repo.query!("DROP TRIGGER #{trigger_name}")
-    Repo.delete_all(from(job in Oban.Job, where: job.worker == "BurpeeTrainer.Coach.PlanNextWorkoutJob" and fragment("json_extract(?, '$.user_id')", job.args) == ^user.id))
     result = Repo.delete(user)
     Repo.query!(trigger_sql)
 
@@ -514,11 +449,6 @@ defmodule BurpeeTrainer.E2E.LibrarySetup do
       "count" => video.burpee_count,
       "format" => video.format
     }
-  end
-
-  defp next_monday(date) do
-    days = rem(8 - Date.day_of_week(date), 7)
-    Date.add(date, days)
   end
 
   defp require_disposable_database! do

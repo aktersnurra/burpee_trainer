@@ -2,7 +2,6 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
   use BurpeeTrainerWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
-  import BurpeeTrainerWeb.StudioHelpers
   import BurpeeTrainer.Fixtures
   import Ecto.Query
 
@@ -78,7 +77,7 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
     plan: plan,
     user: user
   } do
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
 
     assert has_element?(
@@ -101,7 +100,7 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
     video: video,
     user: user
   } do
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     view |> element("#home-tab-videos") |> render_click()
     before = :sys.get_state(view.pid).socket.assigns
     view |> element("#home-alternative-video-#{video.id}-select") |> render_click()
@@ -176,7 +175,7 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
 
   test "nil-selection Delete reports actual absent-fallback rejection without effects",
        %{view: view, plan: plan, user: user, foreign: foreign, archived: archived} do
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     trash = "#home-delete-workout-#{plan.id}"
     before_rows = all_table_rows()
     # The first tap arms the trash in place, with no browser dialog; nothing changes yet.
@@ -218,7 +217,7 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
     assert_patch(view, "/")
     view |> element("#home-alternatives-panel") |> render_keydown(%{"key" => "Escape"})
     assert has_element?(view, "#home-alternatives-panel[hidden]")
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     assert all_table_rows() == before_rows
     view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
     selected = stable_assigns(view).home_selection
@@ -234,7 +233,7 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
     view: view,
     plan: plan
   } do
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     before_rows = all_table_rows()
     before_assigns = stable_assigns(view)
 
@@ -252,7 +251,7 @@ defmodule BurpeeTrainerWeb.HomeChooseRecoveryTest do
     view |> element("#home-alternatives-panel") |> render_keydown(%{"key" => "Escape"})
     render_click(view, "delete_workout", %{"id" => to_string(plan.id)})
     refute_push_event(view, "home_chooser_rejected", %{})
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     view |> element("#home-history-toggle") |> render_click()
     render_click(view, "delete_workout", %{"id" => to_string(plan.id)})
     refute_push_event(view, "home_chooser_rejected", %{})

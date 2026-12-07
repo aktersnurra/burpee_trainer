@@ -6,10 +6,9 @@ Built with Phoenix LiveView, SQLite, Tailwind CSS, and lightweight browser hooks
 
 ## Features
 
-- **Durable workout library** — `workout_plans` is canonical. Home's New (one form) and Edit (a chat with the coach) produce a proposal; **Run** saves it as a new immutable, reusable workout and starts it. A tap on a workout in the drawer makes it today's (a video starts). Published workouts can be archived without changing completed sessions.
-- **Safe LLM authoring** — bounded `Req` extraction, planning, and repair produce a validated, audited proposal before anything is saved. A proposal changes only by asking the coach, who offers likely next asks as pills. Invalid or stale approvals do not publish a workout.
-- **Workout-first coaching** — deterministic policy tracks the 80-minute week (pro-rated on sign-up) and suggests the next type and duration, including weekend catch-up. Oban plans the next day after a completed or logged session, and each new week's first workout at Monday 00:00 UTC; a day without training keeps the coach's earlier choice from the same week. Home stays startable while planning and updates when the result arrives. The offline-provider fallback is a type-appropriate 20-minute starter. The type split is a preference, not a weekly quota.
-- **Evidence-based progression** — automatic saved-plan selection and generated proposals obey a deterministic decision from recent, authoritative same-movement sessions. Missing feedback repeats the demonstrated rate; two successful, equally paced prescriptions on separate days permit a 1–5 rep increase per 20 minutes. Early fatigue or missed targets ease off; late fatigue repeats the prescribed rate. Longer sessions are normalized, early finishes retain planned time, and the existing rep ceiling still applies. Manual choices remain unrestricted. This constrains recommendations; it is not evidence of real-model coaching quality.
+- **Durable workout library** — `workout_plans` is canonical. Claude creates and edits workouts through the MCP server; each is saved as an immutable, reusable workout. A tap on a workout in Home's drawer makes it today's (a video starts). Published workouts can be archived without changing completed sessions.
+- **Coaching through your own agent** — the app calls no LLM. Claude reads sessions, the week, progress and its own memory of you through the MCP server (`docs/guides/mcp-setup.md`), plans the next workout with a one-line reason shown on Home, and leaves a note and a look back.
+- **A deterministic week** — policy tracks the 80-minute week (pro-rated on sign-up) and names the next type and duration, including weekend catch-up. Until Claude plans a day, Home offers a type-appropriate starter or fallback, so there is always something to start. The type split is a preference, not a weekly quota.
 - **Immutable execution** — Start creates the exact `started` session ID and stores a plan Work/Rest or video snapshot. Resume reads that snapshot; completion updates the same row exactly once and remains offline-capable during the runner.
 - **Stable History** — completed views use session snapshots, so later plan archival or video changes cannot rewrite the workout that was performed.
 - **Live session runner** — terminal-active timing, audio cues, wake lock, pause/resume, breathing, count-in, and optional BlazePose rep tracking with timer fallback.
@@ -109,7 +108,7 @@ Production releases read their runtime configuration from environment variables.
 | --- | --- | --- |
 | `DATABASE_PATH` | Yes | Persistent SQLite database path outside the replaceable release directory. |
 | `SECRET_KEY_BASE` | Yes | Cookie and application secret. Generate with `mix phx.gen.secret`. |
-| `PHX_HOST` | Yes in practice | Public hostname used in generated URLs, and the app URL that names BurpeeTrainer in OpenRouter's logs (hidden from its public listings). |
+| `PHX_HOST` | Yes in practice | Public hostname used in generated URLs. |
 | `PHX_SERVER` | Yes for a release | Set to `true` so the Phoenix endpoint starts. |
 | `PORT` | No | HTTP port; defaults to `4000`. |
 | `POOL_SIZE` | No | SQLite connection pool size; defaults to `5`. |
@@ -118,15 +117,6 @@ Production releases read their runtime configuration from environment variables.
 | `OIDC_CLIENT_ID` | Yes in production | OIDC client identifier. |
 | `OIDC_CLIENT_SECRET` | Yes in production | OIDC client secret; keep it outside the repository. |
 | `OIDC_REDIRECT_URI` | No | Callback URI; defaults to `https://PHX_HOST/auth/oidc/callback`. |
-| `LLM_PROVIDER_URL` | For built-in coaching | Provider endpoint for workout authoring, automatic planning, insights, summaries, and coach memory. |
-| `LLM_PROVIDER_API_KEY` | For built-in coaching | Provider credential. If either provider value is absent, LLM HTTP is disabled and deterministic fallback remains usable. |
-| `LLM_PROVIDER_MODEL` | No | Provider model; defaults to OpenRouter's `openai/gpt-6-luna`. |
-| `LLM_PROVIDER_TIMEOUT_MS` | No | Request timeout from 1,000–60,000 ms; defaults to 20,000. |
-| `DECISIONS_MODEL` | No | Decision model that picks the next workout before the planner designs one; defaults to `typesafe/jev-1.14`. |
-| `DECISIONS_URL` | No | Decisions API endpoint; defaults to `https://openrouter.ai/api/alpha/decisions` when `LLM_PROVIDER_URL` is on OpenRouter, and uses `LLM_PROVIDER_API_KEY`. |
-| `DECISIONS_ENABLED` | No | Set to `false` to plan with the LLM alone. |
-
-For OpenRouter authoring, set `LLM_PROVIDER_URL` to `https://openrouter.ai/api/v1/chat/completions` and provision `LLM_PROVIDER_API_KEY` from your secret store. Both values are required to enable LLM HTTP; the default Luna model alone does not send requests. Override `LLM_PROVIDER_MODEL` only to select a different model supported by your configured endpoint. Keep provider credentials out of the repository. Eligible users' background jobs can call the provider after training, at the start of each week, or to refresh a stale summary on open; authoring and coach messages can also call it. The call ledger enforces per-user daily call and cost budgets. Opening Home does not itself schedule workout planning. Failed or disabled coaching does not prevent starting an available workout.
 
 The SQLite database and uploaded/runtime data must live in persistent paths managed by the target machine, not under the release directory that deployment replaces.
 

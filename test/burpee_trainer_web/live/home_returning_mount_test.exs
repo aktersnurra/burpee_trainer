@@ -4,21 +4,13 @@ defmodule BurpeeTrainerWeb.HomeReturningMountTest do
   import Ecto.Query
   import BurpeeTrainer.Fixtures
 
-  alias BurpeeTrainer.{Repo, ReqStub, Workouts}
+  alias BurpeeTrainer.{Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.Workouts.{CoachRecommendation, WorkoutPlan, WorkoutSession}
   alias BurpeeTrainerWeb.HomeLive
 
-  setup do
-    previous_req = Req.default_options()
-    parent = self()
-    ReqStub.default(fn _request -> send(parent, :unexpected_provider) end)
-    on_exit(fn -> Req.default_options(previous_req) end)
-    :ok
-  end
-
-  test "returning user mount preserves owned draft, published and archived content without a provider call" do
+  test "returning user mount preserves owned draft, published and archived content" do
     for {state, build} <- [
           draft: &workout_plan_draft_fixture(&1, %{name: "Keep draft"}),
           published: &plan_fixture(&1, %{name: "Keep published"}),
@@ -35,7 +27,6 @@ defmodule BurpeeTrainerWeb.HomeReturningMountTest do
       assert after_mount.name == before.name
       assert after_mount.definition_json == before.definition_json
       assert socket.assigns.home_selection != nil
-      refute_received :unexpected_provider
     end
   end
 
@@ -54,13 +45,10 @@ defmodule BurpeeTrainerWeb.HomeReturningMountTest do
 
       assert Date.compare(reload_date.(), slot.slot_date) == :lt, "#{label}"
       assert socket.assigns.home_selection != nil
-      refute_received :unexpected_provider
     end
   end
 
-  test "without a selection, Start, Edit and New are inert", %{
-    conn: _conn
-  } do
+  test "without a selection, Start is inert" do
     user = returning_user()
     now = DateTime.utc_now(:second)
 
@@ -73,16 +61,10 @@ defmodule BurpeeTrainerWeb.HomeReturningMountTest do
     assert socket.assigns.home_selection == nil
     token = socket.assigns.start_client_session_id
 
-    for {event, params} <- [
-          {"start_workout", %{"client_session_id" => token}},
-          {"edit_current_workout", %{}},
-          {"new_workout", %{}}
-        ] do
-      assert {:noreply, ^socket} = HomeLive.handle_event(event, params, socket)
-    end
+    assert {:noreply, ^socket} =
+             HomeLive.handle_event("start_workout", %{"client_session_id" => token}, socket)
 
     assert Workouts.current_started_session(Scope.for_user(user)) == nil
-    refute_received :unexpected_provider
   end
 
   defp archived_plan(user) do

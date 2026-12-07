@@ -21,7 +21,7 @@ Use Firefox with an isolated named profile and a controller that can:
 - inspect and interact through labels, roles, and stable DOM IDs;
 - set mobile and short-landscape viewports and scroll a specific container;
 - inspect focus, accessibility state, dimensions, and computed styles;
-- record browser requests and, when required, server-side provider request counts;
+- record browser requests;
 - block and restore application-origin requests;
 - preserve IndexedDB through reloads in the same profile.
 
@@ -39,7 +39,7 @@ Report a scenario **passed** only with current-run evidence. In particular:
 5. completion updated the same session once;
 6. `scripts/e2e/verify.exs` reported exactly one row for the captured client UUID.
 
-Report browser-control, authentication, camera, network-inspection, or provider-credential gaps as
+Report browser-control, authentication, camera, or network-inspection gaps as
 **blocked**, with the exact attempted step and external prerequisite. An automated test citation is
 supporting context, never substitute browser evidence.
 
@@ -73,8 +73,8 @@ database, or production.
 macOS may resolve literal `/tmp` to `/private/tmp`; runtime validation allows only that platform
 resolution. Invalid paths are refused before Repo startup.
 
-The fixture marker forces the provider off and points the Repo only at the marked database. The six
-supported setup modes are:
+The fixture marker points the Repo only at the marked database. The five supported setup modes
+are:
 
 ```text
 published-plan
@@ -82,7 +82,6 @@ available-video
 available-known-count-video
 started-plan-session
 completed-history
-provider-failure
 ```
 
 Each mode is deterministic and retry-safe for the same run ID. Use a fresh database and browser
@@ -172,13 +171,9 @@ follow the failure policy, which also requires removing this file and proving it
 | ID | Fixture | Required current-run evidence |
 | --- | --- | --- |
 | `LIB-PUBLISHED` | `published-plan` | Published and Draft sections; exact published row; Start available |
-| `LIB-AUTHOR` | conditional real provider | one Create request, durable draft after reload, one Refine request, atomic Publish and Start |
 | `HOME-SELECTION` | fresh `published-plan` | A tap on another workout in the drawer persists the selection; reload retains pin |
 | `HOME-STALE` | fresh `published-plan` | Second tab cannot overwrite a newer selection or partially publish |
-| `HOME-UPDATE-FAILURE` | `published-plan` | Inline revision restores exact source and instruction; one local status; no orphan draft |
-| `HOME-UPDATE-SUCCESS` | conditional real provider | One request; type-changing revision leaves published source immutable and private context scoped |
 | `HOME-VIDEO` | `available-known-count-video` | A tap on a known-count video starts its exact video flow directly |
-| `HOME-FALLBACK` | `provider-failure` | disabled provider makes zero HTTP requests and published fallback remains usable |
 | `SESSION-PLAN` | `started-plan-session` | exact session ID/client UUID/hash; reload/resume; one completion update |
 | `SESSION-VIDEO` | `available-video` | Start creates exact video session snapshot, including nil-count semantics when applicable |
 | `HISTORY-ARCHIVE` | `completed-history` | archive source plan; History/Stats retain snapshot name/type/targets/result |
@@ -196,43 +191,7 @@ follow the failure policy, which also requires removing this file and proving it
 5. Exercise Copy on a fresh run if desired and require a new draft without changing the published
    source.
 
-### Real-provider Create, Refine, persistence, and Publish
-
-This scenario is conditional. The marked disposable fixture deliberately sets provider configuration
-to disabled before application startup, even if credentials are present. It is the safe authority for
-zero-request fallback, not successful provider traffic.
-
-Successful real-provider verification remains blocked unless both external
-`LLM_PROVIDER_URL`/`LLM_PROVIDER_API_KEY` credentials and a separately guarded disposable provider
-harness are supplied. That harness must refuse production, development, test, and ordinary fixture
-databases before Repo startup; own only an exact direct `/tmp` database and sidecars; use a dedicated
-disposable identity; enable provider traffic only under its separate explicit marker; count outbound
-requests; and provide exact cleanup. The repository does not currently supply that harness. Never use
-production, the normal development database, the ordinary test database, or the provider-disabled
-fixture lane for successful provider verification.
-
-Only after those external credentials and that guarded harness are supplied:
-
-1. create the harness-owned fresh database and start its isolated server;
-2. start server-side outbound request counting before interaction;
-3. open `/workouts/new`, submit `#creation-form` once, and require exactly one provider HTTP request;
-4. require a durable draft, not a published plan;
-5. reload its `/workouts/drafts/DRAFT_ID` review URL and require the same ID, definition, program, and hash;
-6. click `#draft-refine`, submit `#creation-editor-form` once and require exactly one additional provider request;
-7. require successful refine to replace that same draft atomically;
-8. click `#draft-start`; require publication and the immutable started session to commit together;
-9. record redacted request timestamps/statuses and persisted state, never headers or credentials;
-10. use the harness's exact cleanup and prove its server is stopped before database removal.
-
-Until both prerequisites exist, report exactly:
-
-```text
-Blocked: LIB-AUTHOR — external provider credentials and separately guarded disposable provider harness unavailable.
-```
-
-Do not add credentials to the marked fixture, weaken any runtime guard, or infer successful
-one-request behavior from the disabled-provider test.
-
+### Stored Home selection and atomic Start
 ### Stored Home selection, inline revision, and atomic Start
 
 For `HOME-SELECTION`, use a fresh fixture/profile, expand `#home-summary`, open
@@ -243,21 +202,6 @@ pin. A late candidate must remain an alternative rather than replacing it.
 For `HOME-STALE`, open two tabs before selecting an alternative in one. Submit the older tab and
 require a local stale error, unchanged current pin, and no partial publication/session insertion.
 Also retain domain tests for corrupt selections and stale revisions/tokens.
-
-For `HOME-UPDATE-FAILURE`, select a published source and enter an instruction directly in
-`#home-adjustment`. Require focus, keyboard editing, height growth, whitespace Start versus nonblank
-Update, and agreement with the submitted operation. During the request only `#home-update-loading`
-may occupy `#home-workout-area`. After failure require exact source/hash and instruction restoration,
-one `#home-adjustment-error` status, no toast and no orphan draft. Reload and retry: the persisted
-failed design context must be reused (the input itself is not promised to survive reload).
-
-For `HOME-UPDATE-SUCCESS`, use only the separately guarded provider harness described above. Verify
-one outbound request, type-changing replacement, immutable published source, and no other author's
-private log. Until both prerequisites exist report:
-
-```text
-Blocked: HOME-UPDATE-SUCCESS — external provider credentials and separately guarded disposable provider harness unavailable.
-```
 
 ### Adaptive Home presentation and alternatives
 
@@ -275,7 +219,7 @@ Blocked: HOME-UPDATE-SUCCESS — external provider credentials and separately gu
   synthetic coverage: the authoritative compiler disallows terminal rest; do not weaken it for E2E.
 - Alternatives: every level is listed, nearest the athlete's first, under shared Workouts/Videos
   tabs, with a stable ranking subsequence and a local empty state. A tap on a workout selects it
-  without starting it; a tap on a video starts it. Neither calls a provider. Invalid pins converge to fallback; same-day reloads and competing tabs retain freshness.
+  without starting it; a tap on a video starts it. Invalid pins converge to fallback; same-day reloads and competing tabs retain freshness.
 - Memory: only committed finalization emits identity; verify scoped persisted facts/reasons.
   Missing/failing subscriber must not delay or fail Start (supporting domain gate).
 - Responsive: `640x360` and enlarged text scroll naturally without horizontal overflow. Reduced
@@ -284,18 +228,6 @@ Blocked: HOME-UPDATE-SUCCESS — external provider credentials and separately gu
   and choose `#home-alternative-video-VIDEO_ID`. Require the exact video session route immediately,
   with no second Start, plan publication or finalization callback. Keep `available-video` as the
   separate nil-count `/videos` regression. Media playback remains conditional on real available media.
-
-### Disabled-provider fallback
-
-1. Create `provider-failure` and retain its report.
-2. Require `provider_enabled: false`, `provider_result: "provider_unavailable"`,
-   `provider_request_count: 0`, `fallback_available: true`, and a published selected plan.
-3. Authenticate and open Home. Require `#home-ready-recommendation` and a usable Start action.
-4. Capture browser and server traffic from setup through Home render; require no provider request.
-5. If Retry is rendered, it may return the bounded unavailable result, but must not remove fallback.
-
-This scenario verifies disabled-provider zero-request behavior only. It does not satisfy the
-conditional real-provider Create/Refine observations.
 
 ### Exact plan session, resume, completion, and verifier
 

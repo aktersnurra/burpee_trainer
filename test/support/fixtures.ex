@@ -52,22 +52,14 @@ defmodule BurpeeTrainer.Fixtures do
     |> BurpeeTrainer.Accounts.Scope.for_user()
   end
 
-  @doc "Count the LLM calls recorded for a scope's user."
-  def llm_call_count(%BurpeeTrainer.Accounts.Scope{user: %{id: user_id}}) do
-    BurpeeTrainer.Repo.aggregate(
-      from(call in BurpeeTrainer.Coach.LlmCall, where: call.user_id == ^user_id),
-      :count
-    )
-  end
-
-  @doc "Store a current coach summary for the user (written now, so it needs no refresh)."
+  @doc "Store the note Claude left for the user."
   def summary_fixture(user, text \\ "Steady progress toward the goal.", review \\ nil) do
     {:ok, summary} =
       BurpeeTrainer.Coach.Summary.store(BurpeeTrainer.Accounts.Scope.for_user(user), %{
         text: text,
         review: review,
         metric_ids: [],
-        source: :llm
+        source: :claude
       })
 
     summary

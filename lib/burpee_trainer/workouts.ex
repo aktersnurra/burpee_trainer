@@ -1339,7 +1339,7 @@ defmodule BurpeeTrainer.Workouts do
   @spec complete_session(Scope.t(), pos_integer(), map(), term()) ::
           {:ok, WorkoutSession.t()} | {:error, Error.t() | Ecto.Changeset.t()}
   def complete_session(
-        %Scope{user: %User{id: user_id} = user} = scope,
+        %Scope{user: %User{id: user_id} = user},
         session_id,
         attrs,
         capture
@@ -1360,8 +1360,6 @@ defmodule BurpeeTrainer.Workouts do
 
           completed = persist_completed_session(user, changeset, &Repo.update/1)
           complete_uploaded_pose_run(completed)
-
-          admit_completion_jobs(scope, completed)
           completed
 
         nil ->
@@ -1403,7 +1401,7 @@ defmodule BurpeeTrainer.Workouts do
   @spec log_session(Scope.t(), map(), DateTime.t()) ::
           {:ok, WorkoutSession.t()} | {:error, Ecto.Changeset.t() | Error.t()}
   def log_session(
-        %Scope{user: %User{id: user_id} = user} = scope,
+        %Scope{user: %User{id: user_id} = user},
         attrs,
         %DateTime{} = completed_at
       )
@@ -1414,20 +1412,17 @@ defmodule BurpeeTrainer.Workouts do
         |> WorkoutSession.manual_changeset(attrs, completed_at)
         |> with_derived_session_fields(user_id, user.timezone)
 
-      logged = persist_completed_session(user, changeset, &Repo.insert/1)
-      admit_follow_up_jobs(scope, logged, plan_next: true)
-      logged
+      persist_completed_session(user, changeset, &Repo.insert/1)
     end)
   end
 
   @doc """
   Corrects the athlete's feedback on a completed session (notes, tags, mood, limiter,
-  preference, energy and heat); nothing else of a completed session changes. Queues the
-  coach's summary.
+  preference, energy and heat); nothing else of a completed session changes.
   """
   @spec correct_session_feedback(Scope.t(), pos_integer(), map()) ::
           {:ok, WorkoutSession.t()} | {:error, :not_found | Ecto.Changeset.t()}
-  def correct_session_feedback(%Scope{user: %User{id: user_id}} = scope, session_id, attrs)
+  def correct_session_feedback(%Scope{user: %User{id: user_id}}, session_id, attrs)
       when is_integer(session_id) and is_map(attrs) do
     Repo.immediate_transaction(fn ->
       case Repo.get_by(WorkoutSession, id: session_id, user_id: user_id, state: :completed) do
@@ -1437,7 +1432,6 @@ defmodule BurpeeTrainer.Workouts do
         session ->
           case session |> WorkoutSession.feedback_changeset(attrs) |> Repo.update() do
             {:ok, corrected} ->
-              admit_follow_up_jobs(scope, corrected, plan_next: false)
               corrected
 
             {:error, changeset} ->
@@ -1446,50 +1440,6 @@ defmodule BurpeeTrainer.Workouts do
       end
     end)
   end
-
-  defp admit_follow_up_jobs(scope, session, plan_next: plan_next?) do
-    jobs =
-      [summary: BurpeeTrainer.Coach.SummaryJob.admit(scope)] ++
-        if(plan_next?,
-          do: [plan_next: BurpeeTrainer.Coach.PlanNextWorkoutJob.admit(scope)],
-          else: []
-        )
-
-    for {job, {:error, reason}} <- jobs do
-      Logger.warning(
-        "follow_up_job_not_admitted job=#{job} session_id=#{session.id} reason=#{inspect(admission_reason(reason))}"
-      )
-    end
-
-    :ok
-  end
-
-  # Follow-up jobs are admitted atomically with the completion when possible, but a saved
-  # workout never depends on them: without a job Home keeps its fallback selection and
-  # the session has no insight. Admission performs no provider I/O.
-  defp admit_completion_jobs(%Scope{} = scope, %WorkoutSession{} = completed) do
-    [
-      plan_next: BurpeeTrainer.Coach.PlanNextWorkoutJob.admit(scope),
-      narrate: BurpeeTrainer.Insights.NarrateJob.admit(scope, completed),
-      summary: BurpeeTrainer.Coach.SummaryJob.admit(scope),
-      memory: BurpeeTrainer.Coach.MemoryJob.admit_session(scope, completed)
-    ]
-    |> Enum.each(fn
-      {_job, :ok} ->
-        :ok
-
-      {_job, {:ok, _}} ->
-        :ok
-
-      {job, {:error, reason}} ->
-        Logger.warning(
-          "completion_job_not_admitted job=#{job} session_id=#{completed.id} reason=#{inspect(admission_reason(reason))}"
-        )
-    end)
-  end
-
-  defp admission_reason(%Ecto.Changeset{errors: errors}), do: errors
-  defp admission_reason(reason), do: reason
 
   defp persist_completed_session(%User{} = user, changeset, persist)
        when is_function(persist, 1) do

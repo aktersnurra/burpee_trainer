@@ -3,9 +3,8 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
 
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
-  import BurpeeTrainerWeb.StudioHelpers
 
-  alias BurpeeTrainer.{Repo, ReqStub, Workouts}
+  alias BurpeeTrainer.{Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Memory
   alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
@@ -58,39 +57,6 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert_redirect(view, ~p"/videos/#{video.id}/session/#{started.id}")
   end
 
-  test "a New draft, its answers and its message, survives visits to Progress and a deletion there",
-       %{
-         conn: conn,
-         user: user
-       } do
-    plan_fixture(user, %{target_reps: 10})
-    {:ok, view, _} = live(conn, ~p"/")
-    walk(view, reps: 60, pace_ups: 1)
-    fill(view, "note", "20 sets of 6")
-
-    before = workspace(view)
-    rows = Repo.all(WorkoutPlan)
-
-    for _ <- 1..2 do
-      roundtrip(view)
-      assert has_element?(view, "#home-studio #studio-note", "20 sets of 6")
-      assert workspace(view) == before
-
-      assert :sys.get_state(view.pid).socket.assigns.workout_parameters.note ==
-               "20 sets of 6"
-
-      assert Repo.all(WorkoutPlan) == rows
-    end
-
-    saved = complete(user)
-    delete_completion(view, saved)
-    close_history(view)
-    assert workspace(view) == before
-    assert has_element?(view, "#home-studio #studio-note", "20 sets of 6")
-    assert Repo.all(WorkoutPlan) == rows
-    assert Workouts.current_started_session(Scope.for_user(user)) == nil
-  end
-
   test "deleting today's completion restores an existing user's immediately startable fallback",
        %{conn: conn, user: user} do
     plan_fixture(user)
@@ -100,7 +66,6 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert :sys.get_state(view.pid).socket.assigns.home_selection == nil
     delete_completion(view, saved)
     close_history(view)
-    refute has_element?(view, "#retry-recommendation-button")
     selected = :sys.get_state(view.pid).socket.assigns.home_selection
     assert selected.plan.id
     assert {:ok, _} = Workouts.verify_home_selection(Scope.for_user(user), selected)
@@ -120,75 +85,9 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert has_element?(view, "#home-done-today")
     delete_completion(view, saved)
     close_history(view)
-    refute has_element?(view, "#retry-recommendation-button")
     assert has_element?(view, "#home-action[aria-label='Start workout']:not([disabled])")
     assert :sys.get_state(view.pid).socket.assigns.home_selection.plan.name == "Starter Six-Count"
     assert Workouts.list_sessions(Scope.for_user(user)) == []
-  end
-
-  test "delete and reentry preserve a real in-flight authoring identity and Start token", %{
-    conn: conn,
-    user: user
-  } do
-    parent = self()
-    previous_req = Req.default_options()
-    previous_provider = Application.get_env(:burpee_trainer, :llm_provider)
-
-    on_exit(fn ->
-      Req.default_options(previous_req)
-
-      if previous_provider,
-        do: Application.put_env(:burpee_trainer, :llm_provider, previous_provider),
-        else: Application.delete_env(:burpee_trainer, :llm_provider)
-    end)
-
-    ReqStub.default(fn request ->
-      send(parent, {:provider_waiting, self()})
-
-      receive do
-        :release ->
-          {request,
-           %Req.Response{
-             status: 200,
-             body: Jason.encode!(%{"choices" => [%{"message" => %{"content" => "not-json"}}]})
-           }}
-      end
-    end)
-
-    Application.put_env(:burpee_trainer, :llm_provider,
-      enabled: true,
-      url: "https://provider.test/v1",
-      api_key: "test",
-      model: "test"
-    )
-
-    plan_fixture(user)
-    {:ok, view, _} = live(conn, ~p"/")
-    token = :sys.get_state(view.pid).socket.assigns.start_client_session_id
-    open_edit(view)
-
-    view
-    |> form("#home-edit-form", home_adjustment: %{instruction: "Less rest"})
-    |> render_submit()
-
-    assert_receive {:provider_waiting, worker}
-    before = workspace(view)
-    assert before.busy?
-    assert before.update_id
-    saved = complete(user)
-    delete_completion(view, saved)
-    close_history(view)
-    assert workspace(view) == before
-    assert has_element?(view, "#home-update-loading")
-    assert Repo.reload!(before.home_selection.plan) == before.home_selection.plan
-    assert Workouts.current_started_session(Scope.for_user(user)) == nil
-    refute_received {:provider_waiting, _}
-    send(worker, :release)
-    render_async(view)
-    # The ask the coach could not answer comes back to the box to send again.
-    assert has_element?(view, "#home-edit-instruction", "Less rest")
-    assert :sys.get_state(view.pid).socket.assigns.home_selection == before.home_selection
-    assert :sys.get_state(view.pid).socket.assigns.start_client_session_id == token
   end
 
   defp workspace(view) do
@@ -198,14 +97,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
       :active_tab,
       :expanded?,
       :chooser_open?,
-      :start_client_session_id,
-      :instruction,
-      :authoring_stage,
-      :workout_parameters,
-      :pending_request,
-      :busy?,
-      :update_id,
-      :creation_key
+      :start_client_session_id
     ])
   end
 

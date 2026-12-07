@@ -31,14 +31,6 @@ config :burpee_trainer, BurpeeTrainerWeb.Endpoint,
   secret_key_base: "huMiWRpdLrjHA7H+QE14KSdIJwQ8ZdTq8Z/TNM4r/LRTO2ZK3Nqb2j/mi1BkUvGk",
   server: false
 
-# Draft-authoring tests opt into an in-memory Req plug explicitly.
-config :burpee_trainer, :llm_provider,
-  enabled: false,
-  url: nil,
-  api_key: nil,
-  model: "openai/gpt-6-luna",
-  timeout_ms: 20_000
-
 # Print only warnings and errors during test
 config :logger, level: :warning
 
@@ -66,8 +58,3 @@ config :burpee_trainer, :oidc,
 # `backoff_type` is `stop` — so against an unreachable issuer it would
 # terminate and take the supervision tree with it.
 config :burpee_trainer, :oidc_start_worker, false
-
-config :burpee_trainer, Oban, testing: :manual
-
-# Tests set the budgets they exercise; recorded responses report no cost.
-config :burpee_trainer, :llm_budget, daily_cost_cap_usd: nil, reservation_cost_usd: 0.0

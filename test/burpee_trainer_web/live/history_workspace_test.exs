@@ -4,7 +4,7 @@ defmodule BurpeeTrainerWeb.HistoryWorkspaceTest do
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
 
-  test "route and busy boundary chart geometry use History's distinct genuine clock", %{
+  test "route and boundary chart geometry use History's genuine clock", %{
     conn: conn
   } do
     user = user_fixture()
@@ -30,16 +30,12 @@ defmodule BurpeeTrainerWeb.HistoryWorkspaceTest do
     boundary_clock = DateTime.add(now, 21 * 86_400)
     set_clock(view, boundary_clock)
 
-    :sys.replace_state(view.pid, fn state ->
-      %{state | socket: Phoenix.Component.assign(state.socket, busy?: true)}
-    end)
-
     generation = :sys.get_state(view.pid).socket.assigns.home_day_generation
     send(view.pid, {:home_day_boundary, generation})
     _ = :sys.get_state(view.pid)
-    assert_history_geometry(view, saved, boundary_clock, home_clock)
+    # A boundary refreshes Home's facts with History's.
+    assert_history_geometry(view, saved, boundary_clock, boundary_clock)
     assert BurpeeTrainer.Repo.reload!(saved) == saved
-    assert BurpeeTrainer.Repo.aggregate(BurpeeTrainer.Workouts.CoachRecommendation, :count) == 1
   end
 
   defp set_clock(view, clock) do
@@ -62,7 +58,7 @@ defmodule BurpeeTrainerWeb.HistoryWorkspaceTest do
       DateTime.diff(saved.completed_at, first, :microsecond) /
         DateTime.diff(home_clock, first, :microsecond) * 100
 
-    assert abs(expected - old_projection) > 1
+    if clock != home_clock, do: assert(abs(expected - old_projection) > 1)
 
     [style] =
       render(view)

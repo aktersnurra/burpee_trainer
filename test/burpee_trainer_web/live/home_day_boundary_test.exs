@@ -6,7 +6,7 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
   import Phoenix.LiveViewTest
   import Ecto.Query
 
-  alias BurpeeTrainer.{Accounts, Repo, ReqStub, Workouts}
+  alias BurpeeTrainer.{Accounts, Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Workouts.{CoachRecommendation, WorkoutPlan, WorkoutSession}
   alias BurpeeTrainerWeb.HomeLive
@@ -16,26 +16,14 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
   @monday ~U[2025-09-08 00:00:00Z]
   @workspace_keys [
     :home_selection,
-    :instruction,
     :expanded?,
     :expanded_groups,
-    :start_client_session_id,
-    :busy?,
-    :update_id
+    :start_client_session_id
   ]
 
   setup do
     user = user_fixture()
     {:ok, user} = Accounts.update_timezone(user, "Etc/UTC")
-    previous = Req.default_options()
-    parent = self()
-
-    ReqStub.default(fn _ ->
-      send(parent, :unexpected_provider)
-      raise "unexpected provider"
-    end)
-
-    on_exit(fn -> Req.default_options(previous) end)
     %{user: user}
   end
 
@@ -78,27 +66,17 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert Repo.reload!(recommendation) == recommendation
     assert Repo.aggregate(CoachRecommendation, :count) == 1
     assert socket.assigns.home_day_timer == nil
-    refute_received :unexpected_provider
   end
 
-  test "idle selected slot rollover reconciles the offered card and Start without resetting drafts",
+  test "selected slot rollover reconciles the offered card and Start without resetting presentation",
        %{user: user} do
     now = DateTime.utc_now(:second)
     plan_fixture(user)
     socket = mount_home(user, DateTime.add(now, -86_400))
     old = socket.assigns.home_selection
 
-    socket =
-      socket
-      |> assign(expanded?: true, expanded_groups: MapSet.new(["group"]))
-      |> BurpeeTrainerWeb.HomeAuthoring.adjustment_form("Unsent adjustment")
-
-    before =
-      Map.take(
-        socket.assigns,
-        (@workspace_keys -- [:home_selection]) ++
-          [:adjustment_form, :coach_message_form, :workout_form]
-      )
+    socket = assign(socket, expanded?: true, expanded_groups: MapSet.new(["group"]))
+    before = Map.take(socket.assigns, @workspace_keys -- [:home_selection])
 
     refreshed = refresh(socket, now)
     assert {:start, selected} = refreshed.assigns.home_state
@@ -109,11 +87,7 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert refreshed.assigns.inspection_rows ==
              BurpeeTrainer.Workouts.Inspection.rows(selected.plan)
 
-    assert Map.take(
-             refreshed.assigns,
-             (@workspace_keys -- [:home_selection]) ++
-               [:adjustment_form, :coach_message_form, :workout_form]
-           ) == before
+    assert Map.take(refreshed.assigns, @workspace_keys -- [:home_selection]) == before
 
     assert present?(refreshed, "#home-action[data-primary-action=start]")
     assert card_name(refreshed) == selected.plan.name
@@ -165,46 +139,6 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert socket.assigns.slot.completed_sec == 600
     assert socket.assigns.home_selection.plan.origin == :built_in
     assert refresh(socket, @wednesday).assigns.home_selection == socket.assigns.home_selection
-    refute_received :unexpected_provider
-  end
-
-  test "busy History refresh keeps the entire genuine Home snapshot coherent until a safe idle boundary",
-       %{user: user} do
-    complete(user, @tuesday, 600)
-    socket = mount_home(user, @tuesday)
-    {:noreply, socket} = workspace_screen(socket, :history)
-    id = make_ref()
-
-    socket =
-      assign(socket, busy?: true, update_id: id, instruction: "Keep this draft", expanded?: true)
-
-    keys = [
-      :home_facts,
-      :home_state,
-      :home_primary_action,
-      :slot,
-      :home_selection,
-      :started_session,
-      :home_snapshot_now
-    ]
-
-    before = Map.take(socket.assigns, keys)
-    refreshed = refresh(socket, @wednesday)
-    assert Map.take(refreshed.assigns, keys) == before
-    assert refreshed.assigns.history_snapshot_now == @wednesday
-    assert refreshed.assigns.busy?
-    assert refreshed.assigns.update_id == id
-    assert Repo.aggregate(CoachRecommendation, :count) == 0
-    refute_received :unexpected_provider
-
-    idle = refreshed |> assign(busy?: false) |> refresh(@wednesday)
-    assert idle.assigns.home_snapshot_now == @wednesday
-    assert {:start, selected} = idle.assigns.home_state
-    assert idle.assigns.home_facts.selection == selected
-    assert idle.assigns.home_selection == selected
-    assert idle.assigns.instruction == "Keep this draft"
-    assert idle.assigns.expanded?
-    assert Repo.aggregate(CoachRecommendation, :count) == 1
   end
 
   test "persisted unfinished session remains Resume across today, week and Monday", %{user: user} do
@@ -228,7 +162,6 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     end
 
     assert Repo.aggregate(CoachRecommendation, :count) == 0
-    refute_received :unexpected_provider
   end
 
   test "transaction rechecks a newly persisted unfinished session before fallback write", %{
@@ -305,14 +238,12 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert refreshed.assigns.home_selection == nil
     assert present?(refreshed, "#home-initialization-error")
     assert present?(refreshed, "a#home-fallback-reload[href='/']")
-    refute present?(refreshed, "#retry-recommendation-button")
     {:noreply, opened} = workspace_screen(refreshed, :history)
     {:noreply, closing} = HomeLive.handle_event("close_history", %{}, opened)
     {:noreply, closed} = workspace_screen(%{closing | redirected: nil}, :home)
     assert closed.assigns.local_error == refreshed.assigns.local_error
     assert Repo.aggregate(CoachRecommendation, :count) == 0
     assert refresh(closed, @wednesday).assigns.home_selection == nil
-    refute_received :unexpected_provider
   end
 
   test "invalid timezone has no fabricated slot, selection or writes and History can close", %{
@@ -327,7 +258,7 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert present?(socket, "#home-progress-unavailable")
     assert present?(socket, "#home-history-toggle")
     assert present?(socket, "a#home-reload[href='/']")
-    refute present?(socket, "#home-week-track, #home-action, #retry-recommendation-button")
+    refute present?(socket, "#home-week-track, #home-action")
     {:noreply, opened} = workspace_screen(socket, :history)
     assert present?(opened, "#home-history-error")
 
@@ -342,7 +273,6 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     refute closed.assigns.history_open?
     assert closed.assigns.home_error == socket.assigns.home_error
     assert counts() == counts
-    refute_received :unexpected_provider
   end
 
   test "an opened session stays open across a boundary until it leaves the twelve weeks",
@@ -381,12 +311,9 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert Repo.reload!(saved) == saved
   end
 
-  test "stale generation and mismatched async identity leave the socket unchanged", %{user: user} do
+  test "a stale generation leaves the socket unchanged", %{user: user} do
     socket = mount_home(user, @tuesday)
     assert {:noreply, ^socket} = HomeLive.handle_info({:home_day_boundary, -1}, socket)
-
-    assert {:noreply, ^socket} =
-             HomeLive.handle_async({:new_request, make_ref()}, {:ok, {:ok, %{}}}, socket)
   end
 
   test "connected scheduling cancels old timers and invalid timezone stops scheduling", %{

@@ -2,7 +2,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
   @moduledoc "Home.State-driven card presentation and result field projection."
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
-  alias BurpeeTrainerWeb.{Fmt, HomeCoachComponents, HomeStudioComponents, HomeWorkoutComponents}
+  alias BurpeeTrainerWeb.{Fmt, HomeCoachComponents, HomeWorkoutComponents}
 
   def assign_results(socket, results) do
     case results do
@@ -75,34 +75,9 @@ defmodule BurpeeTrainerWeb.HomeScreen do
       data-home-state={state_tag(@home_state)}
       class="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 sm:py-16"
     >
-      <p :if={@home_planning_error} id="home-planning-error" role="status" class="home-local-message">
-        {@home_planning_error}
-      </p>
-      <HomeStudioComponents.studio
-        :if={HomeStudioComponents.studio?(@authoring_stage)}
-        authoring_stage={@authoring_stage}
-        editing_source={@editing_source}
-        busy?={@busy?}
-        local_error={@local_error}
-        home_selection={@home_selection}
-        inspection_rows={@inspection_rows}
-        review_inspection_rows={@review_inspection_rows}
-        expanded_groups={@expanded_groups}
-        pending_request={@pending_request}
-        pending_turn={@pending_turn}
-        design_turns={@design_turns}
-        streaming?={@studio_streaming?}
-        reply_pieces={@streams.studio_reply_pieces}
-        previous={assigns[:previous]}
-        instruction={@instruction}
-        workout_parameters={@workout_parameters}
-        slot={@slot}
-        adjustment_form={@adjustment_form}
-      />
       <%!-- The whole screen takes the swipe right to swap the workout; the drawer's button stays
            for anyone who cannot swipe. --%>
       <div
-        :if={not HomeStudioComponents.studio?(@authoring_stage)}
         id="home-gestures"
         class="adaptive-home"
         phx-hook="HomeGestures"
@@ -187,15 +162,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 <section
                   id="home-done-today"
                   class="home-result"
-                  data-expanded={
-                    to_string(
-                      HomeCoachComponents.shown?(
-                        @current_scope,
-                        @progress_summary,
-                        @coach_memory_changes
-                      )
-                    )
-                  }
+                  data-expanded="true"
                 >
                   <h1 class="home-state-heading">
                     <.done_title>
@@ -229,15 +196,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 <section
                   id="home-week-complete"
                   class="home-result"
-                  data-expanded={
-                    to_string(
-                      HomeCoachComponents.shown?(
-                        @current_scope,
-                        @progress_summary,
-                        @coach_memory_changes
-                      )
-                    )
-                  }
+                  data-expanded="true"
                 >
                   <h1 class="home-state-heading">
                     <.done_title>Training target complete</.done_title>
@@ -252,46 +211,26 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                   </p>
                 </section>
               <% end %>
-              <%!-- The coach's line follows the result, the way it follows the workout before. --%>
-              <p :if={@home_insight} id="home-insight-headline" class="home-result-insight">
-                {@home_insight.headline}
-              </p>
               <p
-                :if={is_nil(@home_insight) and @result_today_session}
+                :if={@result_today_session}
                 id="home-done-status"
                 class="home-result-insight home-result-status"
               >
                 Done for today.
               </p>
-              <%!-- Done is when there is something to talk about: the coach's report on the week
-                   and the conversation sit open under the result. --%>
+              <%!-- Done is when there is something to read: the week and what the coach left
+                   sit open under the result. --%>
               <HomeCoachComponents.panel
-                :if={
-                  HomeCoachComponents.shown?(@current_scope, @progress_summary, @coach_memory_changes)
-                }
                 current_scope={@current_scope}
-                home_focus_from={@home_focus_from}
                 coach_week={@coach_week}
                 arrived_at={@home_arrival && @home_arrival.completed_at}
                 progress_summary={@progress_summary}
-                progress_summary_loading?={@progress_summary_loading?}
-                coach_thread={@coach_thread}
-                coach_memory_changes={@coach_memory_changes}
-                coach_pending_message={@coach_pending_message}
-                coach_busy?={@coach_busy?}
-                coach_streaming?={@coach_streaming?}
-                coach_reply_pieces={@streams.coach_reply_pieces}
-                coach_message_form={@coach_message_form}
-                coach_reply={@coach_reply}
                 coach_status={@coach_status}
                 coach_goals={@streams.coach_goals}
               />
             <% {:start, _selection} -> %>
               <HomeWorkoutComponents.workspace
                 expanded?={@expanded?}
-                busy?={@busy?}
-                authoring_stage={@authoring_stage}
-                authoring_returned?={@authoring_returned?}
                 start_choices={@start_choices}
                 start_client_session_id={@start_client_session_id}
                 inspection_rows={@inspection_rows}
@@ -322,38 +261,6 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 alternatives={@streams.alternatives}
                 home_selection={@home_selection}
               />
-            <% :unavailable -> %>
-              <section
-                id="home-ready-recommendation"
-                class="home-result"
-              >
-                <h1 class="home-state-heading">
-                  Your workout is being prepared
-                </h1>
-                <p :if={@local_error} id="home-initialization-error" role="status">
-                  {@local_error}
-                </p>
-                <a
-                  :if={@local_error}
-                  id="home-fallback-reload"
-                  href={~p"/"}
-                  class="home-text-action home-icon-action mt-4"
-                  aria-label="Reload Home"
-                  title="Reload Home"
-                >
-                  <.icon name="hero-arrow-path" class="size-5" />
-                </a>
-                <button
-                  :if={is_nil(@local_error)}
-                  id="retry-recommendation-button"
-                  phx-click="retry_recommendation"
-                  class="home-state-action min-h-11 focus-visible:outline-2 focus-visible:outline-offset-4 home-icon-action"
-                  aria-label="Retry"
-                  title="Retry"
-                >
-                  <.icon name="hero-arrow-path" class="size-5" />
-                </button>
-              </section>
           <% end %>
         </div>
       </div>

@@ -5,7 +5,7 @@ defmodule BurpeeTrainer.Mcp.MemoryGoalToolsTest do
 
   alias BurpeeTrainer.{Goals, Mcp}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Coach.{Memory, SummaryJob}
+  alias BurpeeTrainer.Coach.Memory
 
   defp call(scope, name, arguments \\ %{}) do
     {:reply, %{"result" => result}} =
@@ -93,11 +93,6 @@ defmodule BurpeeTrainer.Mcp.MemoryGoalToolsTest do
       assert goal["duration_sec"] == 1200
       assert Goals.get_active_goal(scope, :six_count).id == goal["id"]
       assert BurpeeTrainer.Repo.reload(old).status == :abandoned
-
-      assert BurpeeTrainer.Repo.exists?(
-               from j in Oban.Job,
-                 where: j.worker == ^inspect(SummaryJob) and j.args["user_id"] == ^user.id
-             )
 
       {:ok, %{"goals" => goals}} = call(scope, "list_goals")
       assert Enum.map(goals, & &1["id"]) == [goal["id"]]

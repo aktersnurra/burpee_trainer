@@ -3,19 +3,15 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   use BurpeeTrainerWeb, :live_view
 
-  require Logger
-
-  alias BurpeeTrainer.{Coach, Home, Repo, Workouts}
-  alias BurpeeTrainer.Coach.{PlanNextWorkoutJob, Policy, Summary, SummaryJob}
+  alias BurpeeTrainer.{Home, Repo, Workouts}
+  alias BurpeeTrainer.Coach.{Policy, Summary}
   alias BurpeeTrainer.Workouts.{Inspection, WorkoutSession}
 
   alias BurpeeTrainerWeb.{
     HomeScreen,
-    HomeAuthoring,
     HomeChooser,
     HomeWorkspace,
     HomeCoach,
-    HomeCoachComponents,
     HistoryScreen,
     HomeArrival,
     HomeDayBoundary,
@@ -41,13 +37,8 @@ defmodule BurpeeTrainerWeb.HomeLive do
       |> assign(
         home_day_timer: nil,
         home_day_generation: 0,
-        home_planning_error: nil,
-        editing_source: nil,
         workspace_screen: :home,
         home_focus_from: nil,
-        coach_from: :home,
-        authoring_returned?: false,
-        review_inspection_rows: [],
         home_arrival: nil,
         flame_arrival: nil
       )
@@ -59,7 +50,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
       |> HomeCoach.initialize()
       |> assign(history_open?: false)
       |> schedule_home_day()
-      |> assign_progress_summary()
+      |> assign_coach_note()
 
     {:ok, socket}
   end
@@ -69,13 +60,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
     screen = socket.assigns[:live_action] || :home
     previous = socket.assigns.workspace_screen
 
-    if screen == :coach and not Coach.enabled?(socket.assigns.current_scope) do
-      # Without the app's coach there is no one to talk to; Home shows what Claude left.
-      {:noreply, push_navigate(socket, to: ~p"/")}
-    else
-      {:noreply,
-       socket |> open_screen(screen, previous, params) |> arrive(screen, previous, params)}
-    end
+    {:noreply, socket |> open_screen(screen, previous) |> arrive(screen, previous, params)}
   end
 
   # Arriving from a save (`/?saved=<id>`, see `HomeArrival`): it plays on Home once, then the
@@ -109,68 +94,27 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   defp arrive(socket, _screen, _previous, _params), do: assign(socket, home_arrival: nil)
 
-  defp open_screen(socket, screen, previous, params) do
+  defp open_screen(socket, screen, previous) do
     socket =
-      socket
-      |> assign(
+      assign(socket,
         workspace_screen: screen,
         history_open?: screen == :history,
         home_focus_from: if(screen == :home and previous != :home, do: previous)
       )
-      |> leave_coach(previous, screen)
 
-    socket =
-      case screen do
-        :coach ->
-          socket
-          |> assign(
-            coach_from: if(params["from"] == "progress", do: :progress, else: :home),
-            coach_memory_open?: false
-          )
-          |> HomeCoach.refresh()
+    case screen do
+      :history ->
+        HistoryScreen.open(socket)
 
-        :history ->
-          HistoryScreen.open(socket)
+      :home when previous != :home ->
+        if socket.assigns.home_state == :choose or not is_nil(socket.assigns.home_selection),
+          do: HomeChooser.refresh_alternatives(socket),
+          else: socket
 
-        :home when previous != :home ->
-          if socket.assigns.home_state == :choose or not is_nil(socket.assigns.home_selection),
-            do: HomeChooser.refresh_alternatives(socket),
-            else: socket
-
-        :home ->
-          socket
-      end
-
-    if screen == :home,
-      do:
-        assign(
-          socket,
-          :home_insight,
-          day_insight(socket.assigns.current_scope, socket.assigns.home_now.())
-        ),
-      else: socket
-  end
-
-  # The summary on Home and Progress reads the coach's memory; when the Coach page changed it,
-  # leaving the page writes the summary again (the job's broadcast ends the loader).
-  defp leave_coach(%{assigns: %{coach_memory_changed?: true}} = socket, :coach, screen)
-       when screen != :coach do
-    socket = assign(socket, coach_memory_changed?: false)
-
-    case SummaryJob.enqueue(socket.assigns.current_scope) do
-      {:ok, _job} ->
-        assign(socket, progress_summary_loading?: true)
-
-      {:error, reason} ->
-        Logger.warning(
-          "coach_summary_not_admitted trigger=memory user_id=#{socket.assigns.current_scope.user.id} reason=#{inspect(reason)}"
-        )
-
+      :home ->
         socket
     end
   end
-
-  defp leave_coach(socket, _previous, _screen), do: socket
 
   @impl true
   def handle_info(:home_arrival_played, socket) do
@@ -183,51 +127,24 @@ defmodule BurpeeTrainerWeb.HomeLive do
     do: {:noreply, assign(socket, flame_arrival: nil)}
 
   def handle_info({:coach_summary, summary}, socket),
-    do: {:noreply, assign(socket, progress_summary: summary, progress_summary_loading?: false)}
+    do: {:noreply, assign(socket, progress_summary: claude_note(summary))}
 
   def handle_info(:home_changed, socket) do
-    a = socket.assigns
+    socket = refresh_home_facts(socket, socket.assigns.home_now.())
 
-    # A prepared review belongs to the athlete; background planning must not replace it.
-    if a.busy? or not is_nil(a.pending_request) or a.authoring_stage != :idle do
-      {:noreply, socket}
-    else
-      socket = refresh_home_facts(socket, a.home_now.())
+    socket =
+      if socket.assigns.chooser_open? and not is_nil(socket.assigns.home_selection),
+        do: HomeChooser.refresh_alternatives(socket),
+        else: socket
 
-      socket =
-        if a.chooser_open? and not is_nil(socket.assigns.home_selection),
-          do: HomeChooser.refresh_alternatives(socket),
-          else: socket
-
-      {:noreply, socket}
-    end
+    {:noreply, socket}
   end
-
-  def handle_info({:coach_streaming, _text} = message, socket),
-    do: HomeCoach.handle_info(message, socket)
-
-  def handle_info({:studio_streaming, _id, _text} = message, socket),
-    do: HomeAuthoring.handle_info(message, socket)
-
-  # The coach noted or forgot something about the owner; the thread says so.
-  def handle_info(:coach_memory, socket), do: {:noreply, HomeCoach.refresh(socket)}
 
   def handle_info({:home_day_boundary, generation}, socket) do
     if generation == socket.assigns.home_day_generation do
       now = socket.assigns.home_now.()
 
-      socket = socket |> refresh_at_boundary(now) |> schedule_home_day()
-
-      socket =
-        if socket.assigns.slot && socket.assigns.slot.home_state == :workout_needed &&
-             (socket.assigns.home_state == :choose or
-                match?({:start, %{plan: %{origin: :built_in}}}, socket.assigns.home_state)) do
-          enqueue_planner(socket)
-        else
-          socket
-        end
-
-      {:noreply, socket}
+      {:noreply, socket |> refresh_at_boundary(now) |> schedule_home_day()}
     else
       {:noreply, socket}
     end
@@ -270,50 +187,42 @@ defmodule BurpeeTrainerWeb.HomeLive do
       {:ok, fresh_slot} ->
         previous_state = a.slot && a.slot.home_state
 
-        cond do
-          a.busy? or not is_nil(a.pending_request) or a.authoring_stage != :idle ->
-            # Keep all Home facts, projections and their timestamp together. History
-            # has its own captured timestamp; do not label deferred Home facts fresh.
-            refresh_history_at(socket, now)
+        if previous_state in [:done_today, :week_complete] and
+             fresh_slot.home_state == :workout_needed and is_nil(a.home_selection) and
+             is_nil(Workouts.current_started_session(a.current_scope)) do
+          updated = initialize_transition_selection(socket, previous_state, fresh_slot, now)
 
-          previous_state in [:done_today, :week_complete] and
-            fresh_slot.home_state == :workout_needed and is_nil(a.home_selection) and
-              is_nil(Workouts.current_started_session(a.current_scope)) ->
-            updated = initialize_transition_selection(socket, previous_state, fresh_slot, now)
-
-            if updated.assigns.home_selection,
-              do: refresh_home_facts(updated, now),
-              else: refresh_history_at(updated, now)
-
-          true ->
-            refresh_home_facts(socket, now)
+          if updated.assigns.home_selection,
+            do: refresh_home_facts(updated, now),
+            else: refresh_history_at(updated, now)
+        else
+          refresh_home_facts(socket, now)
         end
     end
   end
 
   # Deletion can return a completion-only mount to a workout-needed slot. Initialize
-  # only an absent idle workspace; never replace an existing selection or pending editor.
+  # only an absent workspace; never replace an existing selection.
 
   defp restore_workspace_after_history_delete(socket) do
     socket = refresh_home_facts(socket, socket.assigns.home_now.())
     a = socket.assigns
 
     if match?(%{home_state: :workout_needed}, a.slot) and is_nil(a.home_selection) and
-         is_nil(a.started_session) and not a.busy? and
-         is_nil(a.pending_request) and a.authoring_stage == :idle,
+         is_nil(a.started_session),
        do: HomeWorkspace.assign_workspace(socket),
        else: socket
   end
 
   # Day-boundary refresh write exception: initialize the existing deterministic fallback
-  # after a completion state expires, never replace a draft or reset its editor.
+  # after a completion state expires.
 
   defp initialize_transition_selection(socket, previous_state, fresh_slot, now) do
     a = socket.assigns
 
     if previous_state in [:done_today, :week_complete] and
          fresh_slot.home_state == :workout_needed and
-         is_nil(a.home_selection) and is_nil(a.started_session) and not a.busy? do
+         is_nil(a.home_selection) and is_nil(a.started_session) do
       result =
         Repo.immediate_transaction(fn ->
           with {:ok, %{home_state: :workout_needed} = fresh_slot} <-
@@ -392,44 +301,14 @@ defmodule BurpeeTrainerWeb.HomeLive do
   end
 
   def handle_event(event, params, socket)
-      when event in [
-             "coach_message_change",
-             "coach_message",
-             "coach_goal_confirm",
-             "coach_goal_dismiss",
-             "coach_memory_toggle",
-             "coach_memory_close"
-           ] do
-    if socket.assigns.workspace_screen in [:home, :coach],
+      when event in ["coach_goal_confirm", "coach_goal_dismiss"] do
+    if socket.assigns.workspace_screen == :home,
       do: HomeCoach.handle_event(event, params, socket),
       else: {:noreply, socket}
   end
 
   def handle_event(_event, _params, %{assigns: %{workspace_screen: screen}} = socket)
       when screen != :home, do: {:noreply, socket}
-
-  def handle_event(event, params, %{assigns: %{busy?: true, authoring_stage: stage}} = socket)
-      when event in [
-             "abort_new_workout",
-             "back_new_step",
-             "change_current_edit"
-           ] and
-             stage in [:new, :editing] do
-    handle_event(event, params, HomeAuthoring.discard_preparation(socket))
-  end
-
-  # Back, or a different answer, works while the coach is on a follow-up, and takes the
-  # proposal with it.
-  def handle_event(
-        event,
-        params,
-        %{assigns: %{busy?: true, authoring_stage: :review, pending_turn: turn}} = socket
-      )
-      when event in ["abort_new_workout", "back_new_step"] and
-             is_binary(turn),
-      do: handle_event(event, params, HomeAuthoring.discard_preparation(socket))
-
-  def handle_event(_event, _params, %{assigns: %{busy?: true}} = socket), do: {:noreply, socket}
 
   def handle_event(
         event,
@@ -450,26 +329,8 @@ defmodule BurpeeTrainerWeb.HomeLive do
   end
 
   def handle_event(event, _params, %{assigns: %{home_selection: nil}} = socket)
-      when event not in ["resume_recommendation", "retry_recommendation"],
+      when event != "resume_recommendation",
       do: {:noreply, socket}
-
-  def handle_event(event, params, socket)
-      when event in [
-             "abort_new_workout",
-             "back_new_step",
-             "change_current_edit",
-             "change_new_workout",
-             "edit_current_workout",
-             "keep_workout_request",
-             "new_workout",
-             "refine_workout",
-             "review_current_edit",
-             "run_workout_request",
-             "send_new_workout",
-             "step_workout_value"
-           ] do
-    HomeAuthoring.handle_event(event, params, socket)
-  end
 
   def handle_event(event, params, socket)
       when event in [
@@ -492,7 +353,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
   def handle_event("start_workout", %{"client_session_id" => token}, socket) do
     a = socket.assigns
 
-    if (a.authoring_stage == :idle and a.home_selection) && token == a.start_client_session_id do
+    if a.home_selection && token == a.start_client_session_id do
       start_result(socket, Workouts.start_home_workout(a.current_scope, a.home_selection, token))
     else
       {:noreply, socket}
@@ -513,44 +374,23 @@ defmodule BurpeeTrainerWeb.HomeLive do
     end
   end
 
-  def handle_event("retry_recommendation", _params, socket) do
-    socket = enqueue_planner(socket)
-
-    socket =
-      if is_nil(socket.assigns.home_planning_error),
-        do: put_flash(socket, :info, "Looking for another option."),
-        else: socket
-
-    {:noreply, socket}
-  end
-
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  defp enqueue_planner(socket),
-    do: planning_result(socket, PlanNextWorkoutJob.enqueue(socket.assigns.current_scope))
-
-  # Opening the app refreshes a summary from an earlier week; the job's broadcast ends loading.
-  defp assign_progress_summary(socket) do
+  # The note Claude left for the athlete; Claude's next one arrives as a broadcast.
+  defp assign_coach_note(socket) do
     scope = socket.assigns.current_scope
-    now = socket.assigns.home_now.()
 
-    {status, summary} =
-      if connected?(socket) do
-        Home.subscribe(scope)
-        Summary.subscribe(scope)
-        BurpeeTrainer.Coach.Memory.subscribe(scope)
-        SummaryJob.on_open(scope, now)
-      else
-        SummaryJob.status(scope, now)
-      end
+    if connected?(socket) do
+      Home.subscribe(scope)
+      Summary.subscribe(scope)
+    end
 
-    assign(socket, progress_summary: summary, progress_summary_loading?: status == :refreshing)
+    assign(socket, progress_summary: claude_note(Summary.get(scope)))
   end
 
-  defp planning_result(socket, :ok), do: assign(socket, home_planning_error: nil)
-
-  defp planning_result(socket, {:error, _reason}),
-    do: assign(socket, home_planning_error: "Planning is unavailable. Try again later.")
+  # Only Claude writes the note now; one the app's retired coach wrote is no longer shown.
+  defp claude_note(%Summary{source: :claude} = summary), do: summary
+  defp claude_note(_summary), do: nil
 
   def start_result(socket, {:ok, session}),
     do: {:noreply, push_navigate(socket, to: session_path(session))}
@@ -574,7 +414,6 @@ defmodule BurpeeTrainerWeb.HomeLive do
         socket
         |> assign(
           home_facts: facts,
-          home_insight: day_insight(socket.assigns.current_scope, now),
           home_state: state,
           home_primary_action: BurpeeTrainer.Home.State.primary_action(state),
           slot: facts.slot,
@@ -587,7 +426,6 @@ defmodule BurpeeTrainerWeb.HomeLive do
         socket
         |> assign(
           home_facts: nil,
-          home_insight: nil,
           home_state: nil,
           home_primary_action: nil,
           slot: nil,
@@ -599,37 +437,15 @@ defmodule BurpeeTrainerWeb.HomeLive do
     end
   end
 
-  # The coach's line for the day, when it wrote one; a stand-in ("Session saved") says
-  # nothing the result does not, so Home says "Done for today." instead.
-  defp day_insight(scope, now) do
-    case BurpeeTrainer.Insights.latest(scope, now) do
-      %{source: "fallback"} -> nil
-      insight -> insight
-    end
-  end
-
   def session_path(%WorkoutSession{source_kind: :video, workout_video_id: video_id, id: id}),
     do: ~p"/videos/#{video_id}/session/#{id}"
 
   def session_path(%WorkoutSession{id: id}), do: ~p"/session/#{id}"
 
-  @impl true
-  def handle_async(:coach_reply, result, socket),
-    do: HomeCoach.handle_async(:coach_reply, result, socket)
-
-  def handle_async({kind, _id} = operation, result, socket)
-      when kind in [
-             :new_request,
-             :run_plan
-           ] do
-    HomeAuthoring.handle_async(operation, result, socket)
-  end
-
   # Each screen is this view's own template, kept in its module: it is called with the view's
   # assigns, not as a component, so its change tracking is the view's (see docs/ui.md).
   defp screen(%{workspace_screen: :history} = assigns), do: HistoryScreen.screen(assigns)
   defp screen(%{workspace_screen: :home} = assigns), do: HomeScreen.screen(assigns)
-  defp screen(%{workspace_screen: :coach} = assigns), do: HomeCoachComponents.page(assigns)
 
   @impl true
   def render(assigns) do

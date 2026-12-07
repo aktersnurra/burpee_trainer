@@ -1,31 +1,13 @@
 defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
   use BurpeeTrainerWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
-  import BurpeeTrainerWeb.StudioHelpers
   import BurpeeTrainer.Fixtures
-  alias BurpeeTrainer.{Accounts, ReqStub, Workouts, Repo}
+  alias BurpeeTrainer.{Accounts, Workouts, Repo}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.Workouts.WorkoutPlan
 
   setup do
-    parent = self()
-    previous_req = Req.default_options()
-    previous_provider = Application.get_env(:burpee_trainer, :llm_provider)
-
-    on_exit(fn ->
-      Req.default_options(previous_req)
-      Application.put_env(:burpee_trainer, :llm_provider, previous_provider)
-    end)
-
-    Application.put_env(:burpee_trainer, :llm_provider,
-      enabled: true,
-      url: "https://provider.test/v1",
-      api_key: "test",
-      model: "test"
-    )
-
-    ReqStub.default(fn _request -> send(parent, :provider_request) end)
     user = user_fixture()
     {:ok, user} = Accounts.update_timezone(user, "Etc/UTC")
     %{user: user}
@@ -78,7 +60,7 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
     {:ok, _pin} = Workouts.select_home_workout(Scope.for_user(user), selected, original.id)
     {:ok, view, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")
     view |> element("#home-summary") |> render_click()
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
 
     # The first tap arms the trash; only the second deletes.
     view |> element("#home-delete-workout-#{original.id}") |> render_click()
@@ -115,7 +97,7 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
     assert Repo.get!(WorkoutPlan, fallback.plan.id).state == :published
     {:ok, reloaded, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")
     reloaded |> element("#home-summary") |> render_click()
-    open_swap(reloaded)
+    render_click(reloaded, "open_chooser", %{})
 
     refute has_element?(reloaded, "#home-alternative-plan-#{original.id}")
     assert Repo.get!(BurpeeTrainer.Workouts.WorkoutSession, used.id) == used
@@ -137,7 +119,6 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
     assert_redirect(view, "/session/#{started.id}")
     assert Repo.reload!(used) == used
     assert Repo.reload!(foreign).state == :published
-    refute_received :provider_request
   end
 
   defp selected_slot(user) do

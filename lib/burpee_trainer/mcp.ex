@@ -1,8 +1,8 @@
 defmodule BurpeeTrainer.Mcp do
   @moduledoc """
   The MCP server Claude coaches through: JSON-RPC over stateless Streamable HTTP, one
-  request per POST, JSON replies only. Tools are `Coach.Tool` modules, the same contract
-  the in-app coach uses, so each tool's own clauses refuse invalid arguments before any
+  request per POST, JSON replies only. Tools are `Coach.Tool` modules; each tool's own
+  clauses refuse invalid arguments before any
   effect. Every call runs as the signed-in user's scope.
   See docs/specs/2026-10-16-mcp-design.md.
   """

@@ -20,7 +20,6 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
   attr(:current_scope, :map, required: true)
   attr(:current_level, :atom, required: true)
   attr(:progress_summary, :any, required: true)
-  attr(:progress_summary_loading?, :boolean, required: true)
   attr(:history_streak, :integer, required: true)
   attr(:history_error, :any, required: true)
   attr(:history_available?, :boolean, required: true)
@@ -73,9 +72,7 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
         <.history_header
           history_gauges={@history_gauges}
           current_level={@current_level}
-          current_scope={@current_scope}
           progress_summary={@progress_summary}
-          progress_summary_loading?={@progress_summary_loading?}
         />
         <p :if={@history_error} id="home-history-error" role="status">{@history_error}</p>
         <%= if is_nil(@history_error) and @history_available? do %>
@@ -239,43 +236,23 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
 
   attr(:history_gauges, :list, required: true)
   attr(:current_level, :atom, required: true)
-  attr(:current_scope, :map, required: true)
   attr(:progress_summary, :any, required: true)
-  attr(:progress_summary_loading?, :boolean, required: true)
 
   # The coach's look back at the history first, as the level's caption, then each burpee
-  # type's best in 20 minutes side by side. With the app's coach the look back opens the
-  # Coach page on it; without it, it is Claude's and only reads here. No look back, no line.
+  # type's best in 20 minutes side by side. No look back, no line.
   defp history_header(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :look_back?,
-        summary_line?(assigns.progress_summary, assigns.progress_summary_loading?)
-      )
-
     ~H"""
     <header id="history-header" class="history-header">
-      <.link
-        :if={@look_back? and BurpeeTrainer.Coach.enabled?(@current_scope)}
-        id="history-look-back"
-        patch={~p"/coach?from=progress"}
-        data-vt="forward"
-        class="history-look-back"
-      >
-        <.look_back
-          progress_summary={@progress_summary}
-          progress_summary_loading?={@progress_summary_loading?}
-        />
-      </.link>
       <div
-        :if={@look_back? and not BurpeeTrainer.Coach.enabled?(@current_scope)}
+        :if={match?(%{review: review} when is_binary(review), @progress_summary)}
         class="history-look-back"
       >
-        <.look_back
-          progress_summary={@progress_summary}
-          progress_summary_loading?={@progress_summary_loading?}
-        />
+        <p id="history-coach-summary" class="history-coach-summary">
+          <BurpeeTrainerWeb.HomeCoachComponents.summary_body
+            summary={@progress_summary}
+            field={:review}
+          />
+        </p>
       </div>
       <p class="history-best-label">Best in 20 minutes</p>
       <div id="progress-gauges" class="progress-gauges">
@@ -286,21 +263,6 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
         />
       </div>
     </header>
-    """
-  end
-
-  attr(:progress_summary, :any, required: true)
-  attr(:progress_summary_loading?, :boolean, required: true)
-
-  defp look_back(assigns) do
-    ~H"""
-    <p id="history-coach-summary" class="history-coach-summary">
-      <BurpeeTrainerWeb.HomeCoachComponents.summary_body
-        summary={@progress_summary}
-        loading?={@progress_summary_loading?}
-        field={:review}
-      />
-    </p>
     """
   end
 
@@ -375,12 +337,6 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
 
   defp type_sentence(:six_count), do: "Six-count"
   defp type_sentence(:navy_seal), do: "Navy SEAL"
-
-  # The look back shows once the coach has written one; the note itself is for Home.
-  defp summary_line?(progress_summary, progress_summary_loading?),
-    do:
-      progress_summary_loading? or
-        match?(%{review: review} when is_binary(review), progress_summary)
 
   attr(:points, :map, required: true)
   attr(:empty?, :boolean, required: true)

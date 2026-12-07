@@ -4,7 +4,7 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
   alias BurpeeTrainer.Workouts.Inspection
-  alias BurpeeTrainerWeb.{HomeWorkoutRequest, HomeChooser, HomeAuthoring, HomeLive, ReplyStream}
+  alias BurpeeTrainerWeb.{HomeChooser, HomeLive}
 
   def assign_workspace(socket) do
     socket =
@@ -17,27 +17,13 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
         filters_open?: false,
         filters: BurpeeTrainer.Coach.Catalog.default_filters(socket.assigns.current_level),
         active_tab: :workouts,
-        instruction: "",
-        authoring_stage: :idle,
-        workout_parameters: %HomeWorkoutRequest{},
-        creation_key: nil,
-        pending_request: nil,
-        design_turns: [],
-        pending_turn: nil,
-        previous: nil,
-        new_touched: [],
-        busy?: false,
-        update_id: nil,
         local_error: nil,
         expanded_groups: MapSet.new(),
         inspection_rows: [],
         alternatives_empty?: true,
         alternatives_filtered_out?: false
       )
-      |> HomeAuthoring.adjustment_form("")
       |> stream(:alternatives, [], dom_id: &"home-alternative-#{&1.id}")
-      |> ReplyStream.initialize(:studio_reply_pieces)
-      |> assign(studio_streaming?: false)
 
     case socket.assigns.home_state do
       {:start, selected} ->
@@ -51,18 +37,9 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
     end
   end
 
-  # Refresh an idle projection from the one genuine facts load. Unlike an
-  # explicit choice, observation must not reset drafts, expansion or CAS tokens.
-  def refresh_projection(
-        %{
-          assigns: %{
-            home_state: {:start, selected},
-            busy?: false,
-            pending_request: nil,
-            authoring_stage: :idle
-          }
-        } = socket
-      ) do
+  # Refresh the projection from the one genuine facts load. Unlike an explicit
+  # choice, observation must not reset expansion or CAS tokens.
+  def refresh_projection(%{assigns: %{home_state: {:start, selected}}} = socket) do
     assign(socket,
       home_selection: selected,
       inspection_rows: Inspection.rows(selected.plan)
@@ -80,14 +57,7 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
     socket
     |> assign(
       home_selection: selected,
-      authoring_stage: :idle,
       expanded?: expanded?,
-      instruction: "",
-      pending_request: nil,
-      design_turns: [],
-      pending_turn: nil,
-      previous: nil,
-      new_touched: [],
       local_error: nil,
       expanded_groups: MapSet.new(),
       chooser_open?: false,
@@ -95,7 +65,6 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
       inspection_rows: Inspection.rows(selected.plan),
       start_client_session_id: Ecto.UUID.generate()
     )
-    |> HomeAuthoring.adjustment_form("")
     |> HomeChooser.refresh_alternatives()
   end
 end

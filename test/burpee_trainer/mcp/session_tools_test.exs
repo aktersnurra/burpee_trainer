@@ -5,7 +5,6 @@ defmodule BurpeeTrainer.Mcp.SessionToolsTest do
 
   alias BurpeeTrainer.{Mcp, Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Coach.{MemoryJob, PlanNextWorkoutJob, SummaryJob}
   alias BurpeeTrainer.Workouts.WorkoutSession
 
   defp call(scope, name, arguments) do
@@ -22,21 +21,13 @@ defmodule BurpeeTrainer.Mcp.SessionToolsTest do
       else: {:ok, result["structuredContent"]}
   end
 
-  defp queued(user, worker),
-    do:
-      Repo.exists?(
-        from j in Oban.Job, where: j.worker == ^inspect(worker) and j.args["user_id"] == ^user.id
-      )
-
   setup do
-    Repo.delete_all(Oban.Job)
     user = user_fixture()
     {:ok, user: user, scope: Scope.for_user(user)}
   end
 
   describe "log_session" do
-    test "a workout done away from the phone is kept as logged by hand",
-         %{user: user, scope: scope} do
+    test "a workout done away from the phone is kept as logged by hand", %{scope: scope} do
       yesterday = Date.add(Date.utc_today(), -1)
 
       {:ok, %{"session" => session}} =
@@ -57,9 +48,6 @@ defmodule BurpeeTrainer.Mcp.SessionToolsTest do
       stored = Repo.get!(WorkoutSession, session["id"])
       assert stored.source_kind == :manual
       assert stored.state == :completed
-
-      assert queued(user, SummaryJob)
-      refute queued(user, MemoryJob)
     end
 
     test "logged sessions count toward the week like any other", %{scope: scope} do
@@ -110,8 +98,6 @@ defmodule BurpeeTrainer.Mcp.SessionToolsTest do
       plan = plan_fixture(user)
       session = session_from_plan_fixture(user, plan, %{"note_post" => "Tired."})
       {:ok, _} = Workouts.archive_plan(scope, plan.id)
-      # Completing it in the app queued its own jobs; only the correction's count here.
-      Repo.delete_all(Oban.Job)
 
       {:ok, %{"session" => edited}} =
         call(scope, "edit_session", %{
@@ -127,8 +113,6 @@ defmodule BurpeeTrainer.Mcp.SessionToolsTest do
       assert edited["primary_limiter"] == "legs"
       assert edited["tags"] == ["sleep"]
       assert edited["reps"] == session.burpee_count_actual
-      assert queued(user, SummaryJob)
-      refute queued(user, MemoryJob)
 
       assert {:error, _} = call(scope, "edit_session", %{"id" => session.id, "reps" => 999})
     end
@@ -160,8 +144,6 @@ defmodule BurpeeTrainer.Mcp.SessionToolsTest do
       {:ok, %{"deleted" => id}} = call(scope, "delete_session", %{"id" => session.id})
       assert id == session.id
       refute Repo.get(WorkoutSession, session.id)
-      assert queued(user, SummaryJob)
-      refute queued(user, PlanNextWorkoutJob)
     end
   end
 end

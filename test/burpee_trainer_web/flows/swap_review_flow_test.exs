@@ -1,7 +1,6 @@
 defmodule BurpeeTrainerWeb.Flows.SwapReviewFlowTest do
   use BurpeeTrainerWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
-  import BurpeeTrainerWeb.StudioHelpers
   import BurpeeTrainer.Fixtures
   alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.{Repo, Workouts}
@@ -14,7 +13,7 @@ defmodule BurpeeTrainerWeb.Flows.SwapReviewFlowTest do
     plan = plan_fixture(scope.user, %{target_reps: 40, target_duration_sec: 1200})
     {:ok, view, _} = live(init_test_session(conn, %{user_id: scope.user.id}), ~p"/")
     view |> element("#home-summary") |> render_click()
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     %{view: view, scope: scope, slot: slot, selected: selected, plan: plan}
   end
 

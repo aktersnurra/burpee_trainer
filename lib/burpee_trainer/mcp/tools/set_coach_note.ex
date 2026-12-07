@@ -11,8 +11,7 @@ defmodule BurpeeTrainer.Mcp.Tools.SetCoachNote do
     do:
       "Write the coach's note on Home: text, your word on the rest of the week in one or " <>
         "two short sentences, and optionally review, a look back shown at the top of " <>
-        "Progress. Plain words for the athlete, no internal names such as level_1b. When " <>
-        "the athlete has the app's own coach, its next weekly note replaces yours."
+        "Progress. Plain words for the athlete, no internal names such as level_1b."
 
   def schema,
     do:

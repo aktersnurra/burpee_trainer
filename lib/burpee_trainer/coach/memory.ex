@@ -5,13 +5,9 @@ defmodule BurpeeTrainer.Coach.Memory do
   likes and what they train for; #{1_375} chars) and `memory` (the coach's notes on coaching
   them: what worked, agreements made; #{2_200} chars).
 
-  The coach writes them itself with the memory tool (`Tools.Memory`): add, patch and remove,
-  matched by text, checked as one batch by `Memory.Ops`. Each conversation turn reads them as
-  a frozen snapshot (`snapshot/1`) taken when it starts; a write lands at once and shows in
-  the tool's answer, and in the prompt from the next turn. `MemoryJob` reviews a session's
-  feedback, and an exchange where the coach wrote nothing, the same way. The owner sees
-  each change as a line in the conversation, and can read and remove entries on Coach.
-  Forgotten entries keep their date.
+  Claude writes them with the memory tool (`Tools.Memory`): add, patch and remove, matched
+  by text, checked as one batch by `Memory.Ops`, and reads them as a snapshot
+  (`snapshot/1`) in its coach context. Forgotten entries keep their date.
   """
   use Ecto.Schema
   import Ecto.Query
@@ -27,8 +23,6 @@ defmodule BurpeeTrainer.Coach.Memory do
     field :forgotten_at, :utc_datetime_usec
     timestamps(type: :utc_datetime_usec)
   end
-
-  @type change :: %{kind: :noted | :updated | :forgot, text: String.t(), at: DateTime.t()}
 
   @labels %{
     "user" => "USER PROFILE (who the athlete is)",
@@ -89,44 +83,6 @@ defmodule BurpeeTrainer.Coach.Memory do
     end)
   end
 
-  @doc "What was noted, updated or forgotten from `since` on, in order."
-  @spec changes_since(Scope.t(), DateTime.t()) :: [change()]
-  def changes_since(%Scope{user: %{id: id}}, %DateTime{} = since) do
-    rows =
-      Repo.all(
-        from n in __MODULE__,
-          where: n.user_id == ^id and (n.inserted_at >= ^since or n.forgotten_at >= ^since)
-      )
-
-    superseded = MapSet.new(for %{supersedes_id: s} <- rows, s, do: s)
-
-    rows
-    |> Enum.flat_map(fn note ->
-      noted =
-        if DateTime.compare(note.inserted_at, since) != :lt,
-          do: [
-            %{
-              kind: if(note.supersedes_id, do: :updated, else: :noted),
-              text: note.text,
-              at: note.inserted_at
-            }
-          ],
-          else: []
-
-      # A patched entry reads once, as updated; the one it replaced is not also forgotten.
-      forgot =
-        if forgotten_since?(note, since) and not MapSet.member?(superseded, note.id),
-          do: [%{kind: :forgot, text: note.text, at: note.forgotten_at}],
-          else: []
-
-      noted ++ forgot
-    end)
-    |> Enum.sort_by(& &1.at, DateTime)
-  end
-
-  defp forgotten_since?(%{forgotten_at: nil}, _since), do: false
-  defp forgotten_since?(%{forgotten_at: at}, since), do: DateTime.compare(at, since) != :lt
-
   @doc """
   Applies a batch of operations to one store (see `Ops.plan/3`) in one transaction and tells
   the owner's screens. Returns the store's live state, or why nothing changed; either is
@@ -184,31 +140,6 @@ defmodule BurpeeTrainer.Coach.Memory do
 
     {plan.add != [] or plan.forget != [], plan.notes}
   end
-
-  @doc """
-  What to keep and how, for the coach and for Claude; the guidance Hermes gives its agent,
-  in a coach's terms.
-  """
-  @spec guidance() :: String.t()
-  def guidance,
-    do: """
-    You remember the athlete in two parts, shown above as they were when this turn began. \
-    USER PROFILE is who they are: when and where they train, their body (injuries, soreness \
-    that lingers), what they like and dislike, what they train for, how they want to be \
-    coached. MEMORY is your notes on coaching them: what has worked and what has not, what \
-    you agreed ("Thursdays stay light until the knee settles"), how they take a hard week. \
-    Keep both yourself with the memory tool, without being asked, when you learn something \
-    that will still matter next week: a preference, a correction, a change to their \
-    schedule or body, an agreement. Skip results (reps, times, levels; they are kept \
-    elsewhere), what is only true today, and what is vague. A pattern across sessions (what \
-    drains them, where they fade, what hurts) will still matter: keep it as an insight, not \
-    a copy of what they wrote. An entry is one dense, specific \
-    fact in plain words about the athlete, in the third person, with no internal names \
-    (six-count, not six_count). When a fact changes, patch its entry rather than adding \
-    another; remove what is no longer true. Each part has a size limit; past 80% full, \
-    merge entries in the same batch you add to. Never mention the memory or your notes to \
-    the athlete; a coach just remembers.
-    """
 
   @spec topic(Scope.t()) :: String.t()
   def topic(%Scope{user: %{id: id}}), do: "coach_memory:#{id}"

@@ -1,6 +1,6 @@
 defmodule BurpeeTrainer.Mcp.Tools.PlanNextWorkout do
   @behaviour BurpeeTrainer.Coach.Tool
-  alias BurpeeTrainer.Coach.{PlanNextWorkoutJob, Rationale, Tool}
+  alias BurpeeTrainer.Coach.{Policy, Rationale, Tool}
   alias BurpeeTrainer.Mcp.Workouts, as: McpWorkouts
   alias BurpeeTrainer.Workouts
 
@@ -8,8 +8,8 @@ defmodule BurpeeTrainer.Mcp.Tools.PlanNextWorkout do
 
   def description,
     do:
-      "Choose the athlete's next session; it shows on Home with your one-sentence reason, " <>
-        "and the app's own planner leaves it alone. The next session is today's, or " <>
+      "Choose the athlete's next session; it shows on Home with your one-sentence reason. " <>
+        "The next session is today's, or " <>
         "tomorrow's once today is done; its burpee type and length are fixed by the week " <>
         "(get_week's next_session) and the workout must match them. Give a workout_id from " <>
         "the library, or a new workout in create_workout's form."
@@ -42,6 +42,8 @@ defmodule BurpeeTrainer.Mcp.Tools.PlanNextWorkout do
          {:ok, expected} <- Workouts.ensure_home_selection(scope, slot),
          {:ok, selection} <-
            Workouts.select_planned_workout(scope, expected, target, rationale, :claude) do
+      BurpeeTrainer.Home.broadcast_changed(scope)
+
       {:ok,
        %{
          "date" => Date.to_iso8601(slot.slot_date),
@@ -64,7 +66,7 @@ defmodule BurpeeTrainer.Mcp.Tools.PlanNextWorkout do
     do: {:error, "plan_next_workout takes a rationale and either workout_id or workout"}
 
   defp next_slot(scope) do
-    case PlanNextWorkoutJob.target_slot(scope, DateTime.utc_now(:second)) do
+    case Policy.target_slot(scope, DateTime.utc_now(:second)) do
       {:ok, %{home_state: :workout_needed} = slot, _at} ->
         {:ok, slot}
 

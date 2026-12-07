@@ -3,11 +3,10 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
-  import BurpeeTrainerWeb.StudioHelpers
 
   alias BurpeeTrainer.{Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Coach.{Memory, Policy}
+  alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
   alias BurpeeTrainerWeb.HomeLive
 
@@ -92,35 +91,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     # The coach sits open under the result; there is nothing to tap to reach it.
     assert has_element?(view, "#home-done-today ~ #home-coach-panel")
     refute has_element?(view, "#home-done-summary[aria-expanded]")
-    assert has_element?(view, "#home-coach-message-form")
-    assert Memory.list(Scope.for_user(user)) == []
-  end
-
-  test "invalid guidance remains editable and can be corrected and saved", %{
-    conn: conn,
-    user: user
-  } do
-    free_form_session_fixture(user, %{duration_sec_actual: 1_200})
-    {:ok, view, _} = live(conn, ~p"/")
-    view |> form("#home-coach-message-form", coach_message: %{text: "  "}) |> render_submit()
-    assert has_element?(view, "#home-coach-status[role=status]", "Enter a message")
-    assert Memory.list(Scope.for_user(user)) == []
-    long_text = String.duplicate("x", 1001)
-
-    view
-    |> form("#home-coach-message-form", coach_message: %{text: long_text})
-    |> render_submit()
-
-    assert has_element?(view, "#home-coach-message-text", long_text)
-    assert Memory.list(Scope.for_user(user)) == []
-
-    view
-    |> form("#home-coach-message-form", coach_message: %{text: "Keep sets shorter"})
-    |> render_submit()
-
-    render_async(view)
-    assert Memory.list(Scope.for_user(user)) == []
-    assert has_element?(view, "#home-coach-reply[role=status]", "Coach unavailable")
   end
 
   test "empty History opens from weekly progress without showing a dashboard", %{conn: conn} do
@@ -172,10 +142,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     view |> element("#home-summary") |> render_click()
     assert has_element?(view, "#home-start-camera")
     assert has_element?(view, "#home-start-warmup")
-
-    open_new(view)
-    refute has_element?(view, "#home-start-camera")
-    refute has_element?(view, "#home-start-warmup")
   end
 
   test "the start toggles render as this device remembers them, from the first paint", %{
@@ -203,11 +169,10 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-start-camera[aria-pressed=true]")
     assert has_element?(view, "#home-start-warmup[aria-pressed=false]")
 
-    # A tap on the device, then New and back: the toggles come back as they were left.
+    # A tap on the device, then Progress and back: the toggles come back as they were left.
     render_hook(view, "start_choice", %{"choice" => "warmup", "pressed" => true})
-    open_new(view)
-    refute has_element?(view, "#home-start-warmup")
-    view |> element(".studio-foot-close") |> render_click()
+    render_patch(view, "/progress")
+    render_patch(view, "/")
     assert has_element?(view, "#home-start-camera[aria-pressed=true]")
     assert has_element?(view, "#home-start-warmup[aria-pressed=true]")
   end
@@ -221,7 +186,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     view |> element("#home-summary") |> render_click()
     assert has_element?(view, "#home-alternatives-panel[hidden] #home-alternatives-toolbar")
     refute has_element?(view, "#home-other-workouts")
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
 
     assert has_element?(
              view,
@@ -253,7 +218,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     easy = plan_fixture(user, %{name: "Easy ten", target_reps: 10})
     {:ok, view, _} = live(conn, ~p"/")
     view |> element("#home-summary") |> render_click()
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     assert has_element?(view, "#home-filter-toggle[aria-expanded=false][aria-label=Filter]")
     view |> element("#home-filter-toggle") |> render_click()
     assert has_element?(view, "#home-filter-toggle[aria-expanded=true]")
@@ -285,7 +250,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     unknown = video_fixture()
     {:ok, view, _} = live(conn, ~p"/")
     view |> element("#home-summary") |> render_click()
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
 
     assert has_element?(
              view,
@@ -297,7 +262,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-summary", plan.name)
     assert has_element?(view, "#home-alternatives-panel[hidden]")
     assert Repo.aggregate(WorkoutSession, :count) == 0
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     view |> element("#home-tab-videos") |> render_click()
 
     assert has_element?(
@@ -321,7 +286,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   } do
     recommendation_fixture(user)
     {:ok, view, _} = live(conn, ~p"/")
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     doc = render(view) |> LazyHTML.from_fragment()
 
     [close] = doc |> LazyHTML.query("#home-chooser-close") |> LazyHTML.attribute("phx-click")
@@ -551,7 +516,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-expansion-content[inert][aria-hidden='true']")
     refute has_element?(view, "#desktop-home-nav")
     # Switch opens a dialog outside the collapsed, inert content.
-    open_swap(view)
+    render_click(view, "open_chooser", %{})
     assert has_element?(view, "#home-alternatives-panel[role=dialog]:not([hidden])")
     refute has_element?(view, "#home-expansion-content[inert] #home-alternatives-panel")
     view |> element("#home-chooser-close") |> render_click()
@@ -835,13 +800,9 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     keys = [
       :home_selection,
       :start_client_session_id,
-      :instruction,
-      :adjustment_form,
       :expanded?,
       :expanded_groups,
       :active_tab,
-      :busy?,
-      :update_id,
       :started_session,
       :slot
     ]

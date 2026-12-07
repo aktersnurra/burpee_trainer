@@ -74,12 +74,7 @@ defmodule BurpeeTrainerWeb.HomeChooser do
        |> refresh_alternatives()}
 
   def handle_event("toggle_group", %{"id" => id}, socket) do
-    rows =
-      if socket.assigns.authoring_stage == :review,
-        do: socket.assigns.review_inspection_rows,
-        else: socket.assigns.inspection_rows
-
-    if Enum.any?(rows, &(&1.id == id and &1.count > 1)) do
+    if Enum.any?(socket.assigns.inspection_rows, &(&1.id == id and &1.count > 1)) do
       set = socket.assigns.expanded_groups
       set = if MapSet.member?(set, id), do: MapSet.delete(set, id), else: MapSet.put(set, id)
       {:noreply, assign(socket, expanded_groups: set)}
@@ -101,65 +96,62 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
   def handle_event("select_alternative", %{"id" => id, "kind" => kind}, socket)
       when is_binary(id) do
-    with false <- socket.assigns.busy?,
-         nil <- socket.assigns.pending_request,
-         true <- socket.assigns.home_state != :choose or socket.assigns.authoring_stage == :idle,
-         {id, ""} <- Integer.parse(id) do
-      a = socket.assigns
-
-      case kind do
-        "plan" ->
-          result =
-            cond do
-              a.home_state == :choose and is_nil(a.home_selection) ->
-                Workouts.recover_home_workout_selection(a.current_scope, a.slot, id)
-
-              true ->
-                Workouts.select_home_workout(a.current_scope, a.home_selection, id)
-            end
-
-          case result do
-            {:ok, selected} -> {:noreply, HomeWorkspace.show_selection(socket, selected, true)}
-            _ -> {:noreply, assign(socket, local_error: "That workout is no longer available.")}
-          end
-
-        "video" ->
-          result =
-            cond do
-              a.home_state == :choose and is_nil(a.home_selection) ->
-                Workouts.start_recovery_home_video(
-                  a.current_scope,
-                  a.slot,
-                  id,
-                  a.start_client_session_id
-                )
-
-              true ->
-                Workouts.start_home_video(
-                  a.current_scope,
-                  a.home_selection,
-                  id,
-                  a.start_client_session_id
-                )
-            end
-
-          HomeLive.start_result(socket, result)
-
-        _ ->
-          {:noreply, socket}
-      end
-    else
+    case Integer.parse(id) do
+      {id, ""} -> select_alternative(socket, kind, id)
       _ -> {:noreply, socket}
     end
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  defp select_alternative(socket, kind, id) do
+    a = socket.assigns
+
+    case kind do
+      "plan" ->
+        result =
+          cond do
+            a.home_state == :choose and is_nil(a.home_selection) ->
+              Workouts.recover_home_workout_selection(a.current_scope, a.slot, id)
+
+            true ->
+              Workouts.select_home_workout(a.current_scope, a.home_selection, id)
+          end
+
+        case result do
+          {:ok, selected} -> {:noreply, HomeWorkspace.show_selection(socket, selected, true)}
+          _ -> {:noreply, assign(socket, local_error: "That workout is no longer available.")}
+        end
+
+      "video" ->
+        result =
+          cond do
+            a.home_state == :choose and is_nil(a.home_selection) ->
+              Workouts.start_recovery_home_video(
+                a.current_scope,
+                a.slot,
+                id,
+                a.start_client_session_id
+              )
+
+            true ->
+              Workouts.start_home_video(
+                a.current_scope,
+                a.home_selection,
+                id,
+                a.start_client_session_id
+              )
+          end
+
+        HomeLive.start_result(socket, result)
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
   defp delete_armed_workout(%{"id" => id}, socket) do
-    with false <- socket.assigns.busy?,
-         nil <- socket.assigns.pending_request,
-         :idle <- socket.assigns.authoring_stage,
-         {id, ""} <- Integer.parse(id),
+    with {id, ""} <- Integer.parse(id),
          {:ok, _archived} <- Workouts.archive_plan(socket.assigns.current_scope, id) do
       a = socket.assigns
 
@@ -186,8 +178,7 @@ defmodule BurpeeTrainerWeb.HomeChooser do
         a = socket.assigns
 
         socket =
-          if a.live_action == :home and a.chooser_open? and not a.busy? and
-               is_nil(a.pending_request) and a.authoring_stage == :idle do
+          if a.live_action == :home and a.chooser_open? do
             push_event(socket, "home_chooser_rejected", %{})
           else
             socket

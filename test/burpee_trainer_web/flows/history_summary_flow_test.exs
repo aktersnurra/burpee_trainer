@@ -1,11 +1,9 @@
 defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
   use BurpeeTrainerWeb.ConnCase, async: false
 
-  import Ecto.Query
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
 
-  alias BurpeeTrainer.Repo
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Summary
 
@@ -15,7 +13,7 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     %{conn: init_test_session(conn, %{user_id: user.id}), user: user}
   end
 
-  test "the coach's line reads on Progress; talking to the coach is on Home", %{
+  test "the coach's look back reads on Progress; its note is for Home", %{
     conn: conn,
     user: user
   } do
@@ -36,12 +34,6 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     assert has_element?(view, "#history-header p#history-coach-summary", "Six-count held")
     refute has_element?(view, "#history-coach-summary", "Best so far")
     refute has_element?(view, "#home-coach-panel")
-    # The look back is the way into the coach, which opens on it.
-    assert has_element?(
-             view,
-             "a#history-look-back[href='/coach?from=progress']",
-             "Six-count held"
-           )
   end
 
   test "each burpee type has its own gauge, and both share one chart", %{
@@ -198,57 +190,35 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     refute has_element?(view, "#history-look-back")
   end
 
-  test "a refreshing summary shows the loader in the coach's line until the new one arrives", %{
-    conn: conn,
-    user: user
-  } do
+  test "a note Claude writes arrives on an open Progress", %{conn: conn, user: user} do
     free_form_session_fixture(user)
-    old = summary_fixture(user, "Last week's note.", "Last week's summary.")
-
-    Repo.update_all(from(s in Summary, where: s.id == ^old.id),
-      set: [updated_at: DateTime.add(DateTime.utc_now(), -8, :day)]
-    )
+    summary_fixture(user, "Last week's note.", "Last week's look back.")
 
     {:ok, view, _} = live(conn, ~p"/progress")
-    assert has_element?(view, "#history-coach-summary [role=status]", "Updating your summary")
-    assert has_element?(view, "#history-coach-summary img.coach-summary-loader")
+    assert has_element?(view, "#history-coach-summary", "Last week's look back.")
 
-    fresh = summary_fixture(user, "This week's note.", "This week's summary.")
+    fresh = summary_fixture(user, "This week's note.", "This week's look back.")
     Summary.broadcast(Scope.for_user(user), fresh)
-    assert has_element?(view, "#history-coach-summary", "This week's summary.")
-    refute has_element?(view, "#history-coach-summary [role=status]")
+    assert has_element?(view, "#history-coach-summary", "This week's look back.")
   end
 
-  test "the coach section: this week, then the chat opened by its word, message, goals", %{
+  test "the coach section on a done day: this week, then Claude's note, then goals", %{
     conn: conn,
     user: user
   } do
-    summary_fixture(user)
+    summary_fixture(user, "Two easy sessions left this week.")
     free_form_session_fixture(user, %{duration_sec_actual: 1_200})
     {:ok, view, _} = live(conn, ~p"/")
     html = render(view)
 
     positions =
-      for id <-
-            ~w[home-coach-week home-coach-note home-coach-message-form home-coach-reply home-coach-goals] do
+      for id <- ~w[home-coach-week home-coach-note home-coach-goals] do
         {index, _} = :binary.match(html, ~s(id="#{id}"))
         index
       end
 
     assert positions == Enum.sort(positions)
-    # The field is named by its placeholder; the label is for screen readers only.
-    assert has_element?(
-             view,
-             "label[for='home-coach-message-text']",
-             "Message the coach"
-           )
-
-    assert has_element?(view, "#home-coach-message-text[placeholder='Message the coach']")
-
-    assert has_element?(
-             view,
-             "#home-coach-message-form #home-coach-message-send[aria-label=Send]"
-           )
+    assert has_element?(view, "#home-coach-note", "Two easy sessions left this week.")
 
     # The week's window: today's session done, the rest of the 80 minutes left.
     assert has_element?(
@@ -258,53 +228,7 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
            )
 
     assert has_element?(view, "#home-coach-panel #home-coach-week [data-status=left]")
-    # A section of the page, not a card, and the week in Progress's rows.
-    refute has_element?(view, ".coach-card, .coach-card-face")
     assert has_element?(view, "#home-coach-week .coach-week-type.progress-key-six-count")
-    # No notebook: the coach keeps its memory itself.
-    refute has_element?(view, "#home-coach-notebook, #home-coach-flip")
-
-    busy =
-      render_component(
-        &BurpeeTrainerWeb.HomeLive.render/1,
-        %{:sys.get_state(view.pid).socket.assigns | coach_busy?: true}
-      )
-
-    assert busy =~ "Sending to the coach"
-  end
-
-  test "what the coach noted or updated reads in the thread, after the exchange that caused it",
-       %{conn: conn, user: user} do
-    scope = Scope.for_user(user)
-    free_form_session_fixture(user, %{duration_sec_actual: 1_200})
-
-    {:ok, _} =
-      BurpeeTrainer.Coach.Memory.write(scope, "user", [
-        %{"action" => "add", "content" => "Trains at 7:00"}
-      ])
-
-    {:ok, _} = BurpeeTrainer.Coach.Exchange.record(scope, "I train evenings now", "18:00 then.")
-
-    {:ok, _} =
-      BurpeeTrainer.Coach.Memory.write(scope, "user", [
-        %{"action" => "patch", "old_text" => "7:00", "content" => "18:00"}
-      ])
-
-    {:ok, view, _} = live(conn, ~p"/")
-    html = render(view)
-    {said, _} = :binary.match(html, "I train evenings now")
-    {updated, _} = :binary.match(html, ~s(data-kind="updated"))
-    assert said < updated
-
-    assert has_element?(
-             view,
-             "#home-coach-thread .coach-memory[data-kind=updated]",
-             "Trains at 18:00"
-           )
-
-    # A patch reads once, as updated, not as a forget and a note.
-    refute has_element?(view, "#home-coach-thread .coach-memory[data-kind=forgot]")
-    assert has_element?(view, "#home-coach-thread .coach-memory[data-kind=noted] .hero-bookmark")
   end
 
   defp text(view, selector),

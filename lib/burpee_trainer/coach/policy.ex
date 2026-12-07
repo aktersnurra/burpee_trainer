@@ -33,6 +33,29 @@ defmodule BurpeeTrainer.Coach.Policy do
           feedback: map()
         }
 
+  @doc """
+  The slot the next session falls in, and when it opens: today's, or tomorrow's (from its
+  local midnight) once today is done.
+  """
+  @spec target_slot(Scope.t(), DateTime.t()) :: {:ok, slot(), DateTime.t()} | {:error, term()}
+  def target_slot(%Scope{user: user} = scope, %DateTime{} = now) do
+    case required_slot(scope, now) do
+      {:ok, %{home_state: :done_today}} -> tomorrows_slot(scope, user, now)
+      {:ok, slot} -> {:ok, slot, now}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp tomorrows_slot(scope, user, now) do
+    with {:ok, context} <- UserTime.context(user, now),
+         {:ok, local} <-
+           UserTime.resolve_local(Date.add(context.date, 1), ~T[00:00:00], context.timezone),
+         {:ok, at} <- DateTime.shift_zone(local, "Etc/UTC"),
+         {:ok, next_slot} <- required_slot(scope, at) do
+      {:ok, next_slot, at}
+    end
+  end
+
   @spec required_slot(Scope.t(), DateTime.t()) :: {:ok, slot()} | {:error, Error.t()}
   def required_slot(%Scope{user: %User{id: user_id} = user}, %DateTime{} = now) do
     with {:ok, context} <- UserTime.context(user, now),

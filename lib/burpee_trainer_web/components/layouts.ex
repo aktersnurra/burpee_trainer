@@ -53,7 +53,7 @@ defmodule BurpeeTrainerWeb.Layouts do
         <.nav_icon
           id="desktop-home-nav"
           navigate={~p"/"}
-          patch?={@current_page in [:home, :history, :coach]}
+          patch?={@current_page in [:home, :history]}
           title="Home"
           active={@current_page == :home}
           session_nav?={@session_surface_page?}
@@ -65,7 +65,7 @@ defmodule BurpeeTrainerWeb.Layouts do
         <.nav_icon
           id="desktop-history-nav"
           navigate={~p"/progress"}
-          patch?={@current_page in [:home, :history, :coach]}
+          patch?={@current_page in [:home, :history]}
           title="Progress"
           active={false}
           session_nav?={@session_surface_page?}
@@ -84,7 +84,7 @@ defmodule BurpeeTrainerWeb.Layouts do
         <.bottom_tab
           id="mobile-home-nav"
           navigate={~p"/"}
-          patch?={@current_page in [:home, :history, :coach]}
+          patch?={@current_page in [:home, :history]}
           active={@current_page == :home}
           label="Home"
           session_nav?={@session_surface_page?}
@@ -96,7 +96,7 @@ defmodule BurpeeTrainerWeb.Layouts do
         <.bottom_tab
           id="mobile-history-nav"
           navigate={~p"/progress"}
-          patch?={@current_page in [:home, :history, :coach]}
+          patch?={@current_page in [:home, :history]}
           active={false}
           label="Progress"
           session_nav?={@session_surface_page?}
@@ -173,10 +173,9 @@ defmodule BurpeeTrainerWeb.Layouts do
     """
   end
 
-  # Home, History and Coach are one surface: same background, padding and column.
+  # Home and History are one surface: same background, padding and column.
   defp session_surface_page?(:home), do: true
   defp session_surface_page?(:history), do: true
-  defp session_surface_page?(:coach), do: true
   defp session_surface_page?(:session), do: true
   defp session_surface_page?(_page), do: false
 

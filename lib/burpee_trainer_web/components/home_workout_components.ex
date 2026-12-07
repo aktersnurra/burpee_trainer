@@ -51,9 +51,6 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   end
 
   attr(:expanded?, :boolean, required: true)
-  attr(:busy?, :boolean, required: true)
-  attr(:authoring_stage, :atom, required: true)
-  attr(:authoring_returned?, :boolean, required: true)
   attr(:start_choices, :map, required: true)
   attr(:start_client_session_id, :string, required: true)
   attr(:inspection_rows, :list, required: true)
@@ -70,127 +67,94 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
   attr(:home_selection, :any, required: true)
 
-  # Today's workout. Swipe right to swap it (the drawer's button does the same); Edit and New are
-  # a button each, and take Home's place as a chat: `HomeStudioComponents`.
+  # Today's workout. Swipe right to swap it (the drawer's button does the same).
   def workspace(assigns) do
     ~H"""
     <section id="home-ready-recommendation" data-expanded={to_string(@expanded?)}>
-      <div id="home-workout-area" aria-busy={to_string(@busy?)}>
-        <%= if @busy? and @authoring_stage == :idle do %>
+      <div id="home-workout-area">
+        <div id="home-workout-hero">
           <p class="home-eyebrow">Today’s workout</p>
           <div class="home-hero">
-            <h1 class="home-workout-name">{@home_selection.plan.name}</h1>
+            <div class="home-hero-main">
+              <h1>
+                <button
+                  id="home-summary"
+                  type="button"
+                  phx-click="toggle_summary"
+                  class={["home-summary", @expanded? && "home-summary-expanded"]}
+                  aria-expanded={to_string(@expanded?)}
+                  aria-controls="home-expansion-content"
+                >
+                  <span class="home-workout-name">{@home_selection.plan.name}</span>
+                </button>
+              </h1>
+            </div>
             <span class="home-workout-totals">
               {duration_label(@home_selection.plan.target_duration_sec)} · {@home_selection.plan.target_reps} reps
             </span>
           </div>
-          <div id="home-update-loading" role="status" aria-label="Updating workout">
-            <.burpee_loader />
-            <span class="sr-only">Updating workout</span>
-          </div>
-        <% else %>
-          <div
-            id="home-workout-hero"
-            class={@authoring_returned? && "home-enter"}
-            phx-mounted={@authoring_returned? && JS.focus(to: "#home-summary")}
+          <p :if={shape(@home_selection.plan)} id="home-shape" class="home-shape">
+            {shape(@home_selection.plan)}
+          </p>
+          <p
+            :if={@home_selection.rationale}
+            id="home-planner-rationale"
+            class="home-coach-summary-text"
           >
-            <p class="home-eyebrow">Today’s workout</p>
-            <div class="home-hero">
-              <div class="home-hero-main">
-                <h1>
-                  <button
-                    id="home-summary"
-                    type="button"
-                    phx-click="toggle_summary"
-                    inert={@authoring_stage != :idle}
-                    class={["home-summary", @expanded? && "home-summary-expanded"]}
-                    aria-expanded={to_string(@expanded?)}
-                    aria-controls="home-expansion-content"
-                  >
-                    <span class="home-workout-name">{@home_selection.plan.name}</span>
-                  </button>
-                </h1>
-              </div>
-              <span class="home-workout-totals">
-                {duration_label(@home_selection.plan.target_duration_sec)} · {@home_selection.plan.target_reps} reps
-              </span>
-            </div>
-            <p
-              :if={@authoring_stage == :idle and shape(@home_selection.plan)}
-              id="home-shape"
-              class="home-shape"
+            {@home_selection.rationale}
+          </p>
+          <div class="home-workout-actions" data-expanded="true">
+            <.start_choice choice="camera" pressed={@start_choices["camera"]} />
+            <.start_choice choice="warmup" pressed={@start_choices["warmup"]} />
+            <button
+              id="home-action"
+              data-primary-action="start"
+              type="button"
+              phx-click="start_workout"
+              phx-value-client_session_id={@start_client_session_id}
+              aria-label="Start workout"
+              title="Start workout"
+              class="home-primary-action home-play-action"
             >
-              {shape(@home_selection.plan)}
-            </p>
-            <p
-              :if={@home_selection.rationale && @authoring_stage == :idle}
-              id="home-planner-rationale"
-              class="home-coach-summary-text"
-            >
-              {@home_selection.rationale}
-            </p>
-            <div
-              :if={@authoring_stage == :idle}
-              class="home-workout-actions"
-              data-expanded="true"
-            >
-              <.start_choice choice="camera" pressed={@start_choices["camera"]} />
-              <.start_choice choice="warmup" pressed={@start_choices["warmup"]} />
-              <button
-                id="home-action"
-                data-primary-action="start"
-                type="button"
-                phx-click="start_workout"
-                phx-value-client_session_id={@start_client_session_id}
-                aria-label="Start workout"
-                title="Start workout"
-                class="home-primary-action home-play-action"
-                disabled={@authoring_stage != :idle}
-              >
-                <.icon name="hero-play-solid" class="size-6" />
-              </button>
-            </div>
+              <.icon name="hero-play-solid" class="size-6" />
+            </button>
           </div>
-          <div id="home-expansion" class="home-expansion" data-open={to_string(@expanded?)}>
-            <section
-              id="home-expansion-content"
-              class="home-expansion-content"
-              inert={!@expanded?}
-              aria-hidden={to_string(!@expanded?)}
-            >
-              <.inspection
-                :if={@authoring_stage == :idle}
-                rows={@inspection_rows}
-                expanded={@expanded_groups}
-              />
-              <.corner :if={@authoring_stage == :idle and not @chooser_open?} />
-              <div id={"home-editor-#{@home_selection.home_revision}"}>
-                <p id="home-adjustment-error" role="status" class="home-local-message">
-                  {@local_error}
-                </p>
-              </div>
-            </section>
-          </div>
-          <.chooser
-            chooser_open?={@chooser_open?}
-            flash={@flash}
-            active_tab={@active_tab}
-            filters_open?={@filters_open?}
-            filters={@filters}
-            current_level={@current_level}
-            alternatives_empty?={@alternatives_empty?}
-            alternatives_filtered_out?={@alternatives_filtered_out?}
-            alternatives={@alternatives}
-            home_selection={@home_selection}
-          />
-        <% end %>
+        </div>
+        <div id="home-expansion" class="home-expansion" data-open={to_string(@expanded?)}>
+          <section
+            id="home-expansion-content"
+            class="home-expansion-content"
+            inert={!@expanded?}
+            aria-hidden={to_string(!@expanded?)}
+          >
+            <.inspection rows={@inspection_rows} expanded={@expanded_groups} />
+            <.corner :if={not @chooser_open?} />
+            <div id={"home-editor-#{@home_selection.home_revision}"}>
+              <p id="home-adjustment-error" role="status" class="home-local-message">
+                {@local_error}
+              </p>
+            </div>
+          </section>
+        </div>
+        <.chooser
+          chooser_open?={@chooser_open?}
+          flash={@flash}
+          active_tab={@active_tab}
+          filters_open?={@filters_open?}
+          filters={@filters}
+          current_level={@current_level}
+          alternatives_empty?={@alternatives_empty?}
+          alternatives_filtered_out?={@alternatives_filtered_out?}
+          alternatives={@alternatives}
+          home_selection={@home_selection}
+        />
       </div>
     </section>
     """
   end
 
-  # The drawer, Edit and New, one tap each, under the workout's sets once it is opened: the
-  # collapsed Home is the workout and Play alone.
+  # The drawer, one tap, under the workout's sets once it is opened: the collapsed Home is
+  # the workout and Play alone.
   defp corner(assigns) do
     ~H"""
     <nav class="home-corner" aria-label="Workout">
@@ -205,28 +169,6 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
         aria-controls="home-alternatives-panel"
       >
         <.icon name="hero-bars-3" class="size-5" />
-      </button>
-      <button
-        id="home-corner-edit"
-        type="button"
-        data-vt="rise"
-        class="home-corner-action"
-        phx-click="edit_current_workout"
-        aria-label="Edit this workout"
-        title="Edit this workout"
-      >
-        <.icon name="hero-pencil-square" class="size-5" />
-      </button>
-      <button
-        id="home-corner-new"
-        type="button"
-        data-vt="rise"
-        class="home-corner-action"
-        phx-click="new_workout"
-        aria-label="New workout"
-        title="New workout"
-      >
-        <.icon name="hero-plus" class="size-5" />
       </button>
     </nav>
     """

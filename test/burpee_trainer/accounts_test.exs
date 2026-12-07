@@ -33,13 +33,12 @@ defmodule BurpeeTrainer.AccountsTest do
   end
 
   describe "update_timezone/2" do
-    test "provisioning and changing timezone never enqueue planning or replace the first-use starter" do
+    test "provisioning and changing timezone never replace the first-use starter" do
       user = user_fixture()
       assert {:ok, provisioned} = Accounts.update_timezone(user, "America/Los_Angeles")
       assert provisioned.timezone_provisioned
       assert {:ok, updated} = Accounts.update_timezone(provisioned, "Europe/Stockholm")
       assert updated.timezone == "Europe/Stockholm"
-      assert Repo.aggregate(Oban.Job, :count) == 0
       scope = BurpeeTrainer.Accounts.Scope.for_user(updated)
 
       assert {:ok, slot} =
@@ -49,7 +48,6 @@ defmodule BurpeeTrainer.AccountsTest do
       assert {:ok, facts} = BurpeeTrainer.Home.facts(scope, DateTime.utc_now(:second))
 
       assert {:start, %{plan: %{name: "Starter Six-Count"}}} = BurpeeTrainer.Home.state(facts)
-      assert Repo.aggregate(Oban.Job, :count) == 0
     end
 
     test "invalid timezone and failed writes preserve persisted data" do
@@ -61,8 +59,6 @@ defmodule BurpeeTrainer.AccountsTest do
       assert_raise Ecto.StaleEntryError, fn ->
         Accounts.update_timezone(stale_user, "Europe/Stockholm")
       end
-
-      assert Repo.aggregate(Oban.Job, :count) == 0
     end
   end
 end

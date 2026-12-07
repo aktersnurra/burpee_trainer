@@ -6,10 +6,8 @@ defmodule BurpeeTrainer.Goals do
   """
 
   import Ecto.Query
-  require Logger
 
   alias BurpeeTrainer.Accounts.{Scope, User}
-  alias BurpeeTrainer.Coach.SummaryJob
   alias BurpeeTrainer.Goals.Goal
   alias BurpeeTrainer.Repo
 
@@ -87,7 +85,7 @@ defmodule BurpeeTrainer.Goals do
   def confirm(%Scope{} = scope, id), do: transition_proposal(scope, id, :active)
   def dismiss(%Scope{} = scope, id), do: transition_proposal(scope, id, :abandoned)
 
-  defp transition_proposal(%Scope{user: %{id: user_id}} = scope, id, status) do
+  defp transition_proposal(%Scope{user: %{id: user_id}}, id, status) do
     Repo.immediate_transaction(fn ->
       case Repo.get_by(Goal, user_id: user_id, id: id, status: :proposed) do
         nil ->
@@ -107,7 +105,6 @@ defmodule BurpeeTrainer.Goals do
 
           case goal |> Goal.status_changeset(status) |> Repo.update() do
             {:ok, goal} ->
-              admit_summary(scope, goal.status, goal)
               goal
 
             {:error, changeset} ->
@@ -115,21 +112,5 @@ defmodule BurpeeTrainer.Goals do
           end
       end
     end)
-  end
-
-  # The summary follows the active goals; a dismissed proposal changes none of them.
-  # Failing to admit it never undoes the change.
-  defp admit_summary(_scope, :abandoned, _goal), do: :ok
-
-  defp admit_summary(scope, :active, goal) do
-    case SummaryJob.admit(scope) do
-      {:ok, _job} ->
-        :ok
-
-      {:error, reason} ->
-        Logger.warning(
-          "coach_summary_not_admitted trigger=goal goal_id=#{goal.id} reason=#{inspect(reason)}"
-        )
-    end
   end
 end

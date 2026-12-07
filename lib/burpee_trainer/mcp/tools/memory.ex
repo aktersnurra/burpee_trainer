@@ -6,7 +6,7 @@ defmodule BurpeeTrainer.Mcp.Tools.ListMemory do
 
   def description,
     do:
-      "The coach's memory of the athlete, shared with the app's own coach: user (who they " <>
+      "Your memory of the athlete: user (who they " <>
         "are) and memory (notes on coaching them), each with its entries, oldest first, and " <>
         "its usage against its size limit. Change it with update_memory."
 

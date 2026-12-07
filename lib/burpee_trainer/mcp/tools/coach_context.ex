@@ -6,8 +6,8 @@ defmodule BurpeeTrainer.Mcp.Tools.CoachContext do
 
   def description,
     do:
-      "What the in-app coach reads before it answers: its memory of the athlete (two " <>
-        "bounded parts, rendered as the coach sees them), goals, current level, " <>
+      "What to read before you answer: your memory of the athlete (two bounded parts), " <>
+        "goals, current level, " <>
         "the reps each level needs in 20 minutes, recent sessions with feedback, and the " <>
         "next session this week. Read it first."
 

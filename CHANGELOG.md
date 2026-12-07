@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-07 — The app stops coaching
+
+- **No LLM in the app**: the app no longer calls a model. Edit and New (the studio), the Coach page and its chat, automatic planning after a session and on Monday, session insights, the app's own look back and the background memory review are gone, with their provider settings (`LLM_PROVIDER_*`, `DECISIONS_*`, `COACH_CLAIM`), the call ledger, the evals and Oban.
+- **Claude coaches through MCP**: workouts, the next session and its reason, the note under a done day, the look back on Progress, memory and proposed goals all come from Claude. Home shows only what Claude wrote; a note the app's coach wrote no longer shows.
+- **Home follows Claude**: a workout Claude plans shows on an open Home at once, with its reason.
+- **What stays in the app**: the runner, the library, the week and its policy, goals, levels, milestones and scoring, and the deterministic starter and fallback when nothing is planned.
+- **Database**: Oban's tables are dropped. The tables of the removed features (calls, insights, exchanges) and `users.coach_enabled` are left in place, unused.
+
 ## 2026-11-25 — A ✓ when the workout ends
 
 - **The end of a workout**: a workout or video that runs to its end closes on the runner's dark screen: the ring round the number draws, a ✓ follows inside it and eight rays burst. After a second the dark lifts off Finish, which is already loaded beneath it.
