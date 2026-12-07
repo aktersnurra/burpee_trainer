@@ -7,8 +7,9 @@ Built with Phoenix LiveView, SQLite, Tailwind CSS, and lightweight browser hooks
 ## Features
 
 - **Durable workout library** — `workout_plans` is canonical. Claude creates and edits workouts through the MCP server; each is saved as an immutable, reusable workout. A tap on a workout in Home's drawer makes it today's (a video starts). Published workouts can be archived without changing completed sessions.
-- **Coaching through your own agent** — the app calls no LLM. Claude reads sessions, the week, progress and its own memory of you through the MCP server (`docs/guides/mcp-setup.md`), plans the next workout with a one-line reason shown on Home, and leaves a note and a look back.
-- **A deterministic week** — policy tracks the 80-minute week (pro-rated on sign-up) and names the next type and duration, including weekend catch-up. Until Claude plans a day, Home offers a type-appropriate starter or fallback, so there is always something to start. The type split is a preference, not a weekly quota.
+- **Coaching through your own agent** — the app calls no LLM and decides nothing. Claude reads sessions, the week, progress and its own memory of you through the MCP server (`docs/guides/mcp-setup.md`), queues dated workouts with a one-line reason, and leaves a note and a look back.
+- **The queue** — Home shows the next queued workout with who queued it and why. Start runs it, Undo takes it off in one tap (it stays in the queue as undone, so the agent sees what was rejected), and the drawer picks another by hand. With nothing planned Home is the library. After today's session Home points you to the agent for how it went.
+- **The week** — the app tracks the 80-minute week (pro-rated on sign-up) for the bar on Home and for the agent to read. It never picks a workout.
 - **Immutable execution** — Start creates the exact `started` session ID and stores a plan Work/Rest or video snapshot. Resume reads that snapshot; completion updates the same row exactly once and remains offline-capable during the runner.
 - **Stable History** — completed views use session snapshots, so later plan archival or video changes cannot rewrite the workout that was performed.
 - **Live session runner** — terminal-active timing, audio cues, wake lock, pause/resume, breathing, count-in, and optional BlazePose rep tracking with timer fallback.

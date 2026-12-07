@@ -2,9 +2,7 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
   use BurpeeTrainerWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
-  alias BurpeeTrainer.{Accounts, Workouts, Repo}
-  alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Coach.Policy
+  alias BurpeeTrainer.{Accounts, Repo}
   alias BurpeeTrainer.Workouts.WorkoutPlan
 
   setup do
@@ -56,8 +54,7 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
         completed_at: used_at
       })
 
-    {:ok, selected} = Workouts.ensure_home_selection(Scope.for_user(user), selected_slot(user))
-    {:ok, _pin} = Workouts.select_home_workout(Scope.for_user(user), selected, original.id)
+    queue_fixture(user, original)
     {:ok, view, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")
     view |> element("#home-summary") |> render_click()
     render_click(view, "open_chooser", %{})
@@ -73,56 +70,19 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
     assert archived.content_hash == original.content_hash
     assert Repo.get!(BurpeeTrainer.Workouts.WorkoutSession, used.id) == used
     refute has_element?(view, "#home-alternative-plan-#{original.id}")
-    # Observe the replacement immediately, before any external ensure or reload.
-    after_archive = :sys.get_state(view.pid).socket.assigns
-    assert {:start, immediate_fallback} = after_archive.home_state
-    assert immediate_fallback == after_archive.home_facts.selection
-    assert after_archive.home_selection == immediate_fallback
-    refute immediate_fallback.plan.id == original.id
-
-    assert after_archive.inspection_rows ==
-             BurpeeTrainer.Workouts.Inspection.rows(immediate_fallback.plan)
-
-    assert has_element?(view, "#home-summary .home-workout-name", immediate_fallback.plan.name)
-    {:ok, fallback} = Workouts.ensure_home_selection(Scope.for_user(user), selected_slot(user))
-    refute fallback.plan.id == original.id
-    refute has_element?(view, "#home-delete-workout-#{fallback.plan.id}")
+    # The queued item's workout is gone, so Home passes it over: nothing is planned.
+    assert has_element?(view, "#home-page[data-home-state=library]")
+    refute has_element?(view, "#home-action")
     foreign = plan_fixture(user_fixture(), %{"definition" => definition, "state" => "published"})
     for _ <- 1..2, do: render_click(view, "delete_workout", %{"id" => to_string(foreign.id)})
     assert Repo.get!(WorkoutPlan, foreign.id).state == :published
 
-    for _ <- 1..2,
-        do: render_click(view, "delete_workout", %{"id" => to_string(fallback.plan.id)})
-
-    assert Repo.get!(WorkoutPlan, fallback.plan.id).state == :published
     {:ok, reloaded, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")
-    reloaded |> element("#home-summary") |> render_click()
     render_click(reloaded, "open_chooser", %{})
 
     refute has_element?(reloaded, "#home-alternative-plan-#{original.id}")
     assert Repo.get!(BurpeeTrainer.Workouts.WorkoutSession, used.id) == used
-    # The original view (not a reload or separately ensured fallback) must offer
-    # the genuine replacement and successfully start its displayed snapshot.
-    view |> element("#home-chooser-close") |> render_click()
-    state = :sys.get_state(view.pid).socket.assigns
-    assert {:start, shown} = state.home_state
-    assert shown == state.home_facts.selection
-    assert state.home_selection == shown
-    assert shown.plan.id == fallback.plan.id
-    assert state.inspection_rows == BurpeeTrainer.Workouts.Inspection.rows(shown.plan)
-    assert has_element?(view, "#home-summary .home-workout-name", shown.plan.name)
-    view |> element("#home-action[data-primary-action=start]") |> render_click()
-    started = Workouts.current_started_session(Scope.for_user(user))
-    assert started.plan_id == shown.plan.id
-    assert started.program_snapshot == shown.plan.program_json
-    assert started.content_hash == shown.plan.content_hash
-    assert_redirect(view, "/session/#{started.id}")
     assert Repo.reload!(used) == used
     assert Repo.reload!(foreign).state == :published
-  end
-
-  defp selected_slot(user) do
-    {:ok, slot} = Policy.required_slot(Scope.for_user(user), DateTime.utc_now(:second))
-    slot
   end
 end

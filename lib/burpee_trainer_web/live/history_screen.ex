@@ -218,6 +218,14 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
             <span class="sr-only">Back to Home</span>
           </button>
         </div>
+        <%!-- What the coach left: this week, its note, and the goals it proposed. --%>
+        <BurpeeTrainerWeb.HomeCoachComponents.panel
+          current_scope={@current_scope}
+          coach_week={@coach_week}
+          progress_summary={@progress_summary}
+          coach_status={@coach_status}
+          coach_goals={@streams.coach_goals}
+        />
         <HomeHistoryComponents.panel
           current_scope={@current_scope}
           current_level={@current_level}

@@ -4,22 +4,15 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
   import BurpeeTrainer.Fixtures
   import Phoenix.Component, only: [assign: 2]
   import Phoenix.LiveViewTest
-  import Ecto.Query
 
   alias BurpeeTrainer.{Accounts, Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Workouts.{CoachRecommendation, WorkoutPlan, WorkoutSession}
+  alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
   alias BurpeeTrainerWeb.HomeLive
 
   @tuesday ~U[2025-09-02 12:00:00Z]
   @wednesday ~U[2025-09-03 12:00:00Z]
   @monday ~U[2025-09-08 00:00:00Z]
-  @workspace_keys [
-    :home_selection,
-    :expanded?,
-    :expanded_groups,
-    :start_client_session_id
-  ]
 
   setup do
     user = user_fixture()
@@ -27,118 +20,20 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     %{user: user}
   end
 
-  test "Tuesday completion becomes weekly completion then a usable Monday fallback without resetting presentation",
+  test "a day boundary moves Home from a trained day to the workout queued for the new day",
        %{user: user} do
-    complete(user, @tuesday, 4800)
+    plan = plan_fixture(user)
+    queue_fixture(user, plan, date: ~D[2025-09-03])
+    complete(user, @tuesday, 1200)
     socket = mount_home(user, @tuesday)
-    assert socket.assigns.slot.home_state == :done_today
-    assert socket.assigns.home_selection == nil
-
-    {:noreply, socket} =
-      workspace_screen(socket, :history)
-
-    socket = assign(socket, instruction: "Keep this text", expanded?: true)
-    before = Map.take(socket.assigns, @workspace_keys -- [:home_selection])
-    socket = refresh(socket, @wednesday)
-    assert socket.assigns.slot.home_state == :week_complete
-    assert socket.assigns.slot.completed_sec == 4800
-    assert socket.assigns.workspace_screen == :history
-    assert present?(socket, "#home-history-heading")
-    refute present?(socket, "#home-week-complete, #home-action")
-    {:noreply, home} = workspace_screen(socket, :home)
-    assert present?(home, "#home-week-complete")
-
-    socket = refresh(socket, @monday)
-    assert socket.assigns.slot.home_state == :workout_needed
-    assert socket.assigns.slot.completed_sec == 0
-    assert socket.assigns.home_selection.plan.id
-    assert socket.assigns.inspection_rows != []
-    assert socket.assigns.history_open?
-    assert present?(socket, "#home-history-close[phx-click=close_history]")
-    assert Map.take(socket.assigns, @workspace_keys -- [:home_selection]) == before
+    assert {:done_today, _} = socket.assigns.home_state
     refute present?(socket, "#home-action")
-    {:noreply, home} = workspace_screen(socket, :home)
-    assert present?(home, "#home-action")
-    selection = socket.assigns.home_selection
-    recommendation = Repo.get!(CoachRecommendation, selection.recommendation_id)
-    repeated = refresh(socket, @monday)
-    assert repeated.assigns.home_selection == selection
-    assert Repo.reload!(recommendation) == recommendation
-    assert Repo.aggregate(CoachRecommendation, :count) == 1
-    assert socket.assigns.home_day_timer == nil
-  end
 
-  test "selected slot rollover reconciles the offered card and Start without resetting presentation",
-       %{user: user} do
-    now = DateTime.utc_now(:second)
-    plan_fixture(user)
-    socket = mount_home(user, DateTime.add(now, -86_400))
-    old = socket.assigns.home_selection
-
-    socket = assign(socket, expanded?: true, expanded_groups: MapSet.new(["group"]))
-    before = Map.take(socket.assigns, @workspace_keys -- [:home_selection])
-
-    refreshed = refresh(socket, now)
-    assert {:start, selected} = refreshed.assigns.home_state
-    refute selected.recommendation_id == old.recommendation_id
-    assert refreshed.assigns.home_facts.selection == selected
-    assert refreshed.assigns.home_selection == selected
-
-    assert refreshed.assigns.inspection_rows ==
-             BurpeeTrainer.Workouts.Inspection.rows(selected.plan)
-
-    assert Map.take(refreshed.assigns, @workspace_keys -- [:home_selection]) == before
-
-    assert present?(refreshed, "#home-action[data-primary-action=start]")
-    assert card_name(refreshed) == selected.plan.name
-    assert_started_selection(refreshed, selected)
-  end
-
-  test "idle intervening pointer and corrupt pointer repair reconcile genuine revisions before Start",
-       %{user: user} do
-    now = DateTime.utc_now(:second)
-    plan_fixture(user)
-    replacement = plan_fixture(user, %{name: "Intervening selection", target_reps: 60})
-    socket = mount_home(user, now)
-    old = socket.assigns.home_selection
-    {:ok, intervening} = Workouts.select_home_workout(Scope.for_user(user), old, replacement.id)
-    refreshed = refresh(socket, now)
-    assert refreshed.assigns.home_facts.selection == intervening
-    assert refreshed.assigns.home_selection == intervening
-
-    assert refreshed.assigns.inspection_rows ==
-             BurpeeTrainer.Workouts.Inspection.rows(replacement)
-
-    assert card_name(refreshed) == replacement.name
-    assert refreshed.assigns.start_client_session_id == socket.assigns.start_client_session_id
-
-    # Persist a genuinely corrupt pointer. The real loader repairs it through the
-    # unchanged Domain API; WEB must project that new revision, not invent a pin.
-    Repo.get!(CoachRecommendation, intervening.recommendation_id)
-    |> Ecto.Changeset.change(home_workout_plan_id: nil)
-    |> Repo.update!()
-
-    repaired = refresh(refreshed, now)
-    assert {:start, selected} = repaired.assigns.home_state
-    assert selected.home_revision > intervening.home_revision
-    assert repaired.assigns.home_facts.selection == selected
-    assert repaired.assigns.home_selection == selected
-
-    assert repaired.assigns.inspection_rows ==
-             BurpeeTrainer.Workouts.Inspection.rows(selected.plan)
-
-    assert card_name(repaired) == selected.plan.name
-    assert present?(repaired, "#home-action[data-primary-action=start]")
-    assert_started_selection(repaired, selected)
-  end
-
-  test "ordinary next day initializes once and does not claim first use", %{user: user} do
-    complete(user, @tuesday, 600)
-    socket = mount_home(user, @tuesday) |> refresh(@wednesday)
-    assert socket.assigns.slot.home_state == :workout_needed
-    assert socket.assigns.slot.completed_sec == 600
-    assert socket.assigns.home_selection.plan.origin == :built_in
-    assert refresh(socket, @wednesday).assigns.home_selection == socket.assigns.home_selection
+    refreshed = refresh(socket, @wednesday)
+    assert {:planned, %{workout: %{id: id}}} = refreshed.assigns.home_state
+    assert id == plan.id
+    assert card_name(refreshed) == plan.name
+    assert present?(refreshed, "#home-action")
   end
 
   test "persisted unfinished session remains Resume across today, week and Monday", %{user: user} do
@@ -150,7 +45,7 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     for now <- [@tuesday, @wednesday, @monday] do
       refreshed = refresh(socket, now)
       assert refreshed.assigns.started_session.id == started.id
-      assert refreshed.assigns.home_selection == nil
+      assert refreshed.assigns.home_next == nil
 
       assert present?(
                refreshed,
@@ -160,90 +55,6 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
       refute present?(refreshed, "#home-action")
       assert Repo.reload!(started) == started
     end
-
-    assert Repo.aggregate(CoachRecommendation, :count) == 0
-  end
-
-  test "transaction rechecks a newly persisted unfinished session before fallback write", %{
-    user: user
-  } do
-    complete(user, @tuesday, 600)
-    socket = mount_home(user, @tuesday)
-    plan = plan_fixture(user)
-    parent = self()
-
-    clock = fn ->
-      count = Process.get(:boundary_clock_reads, 0) + 1
-      Process.put(:boundary_clock_reads, count)
-
-      if count == 2 do
-        {:ok, started} = Workouts.start_plan(Scope.for_user(user), plan.id, Ecto.UUID.generate())
-        send(parent, {:started_in_recheck, started.id})
-      end
-
-      @wednesday
-    end
-
-    {:noreply, refreshed} =
-      HomeLive.handle_info(
-        {:home_day_boundary, 1},
-        assign(socket, home_now: clock, home_day_generation: 1)
-      )
-
-    # The injected competing write shares the outer transaction and is rolled back
-    # with it; the important assertion is that the persisted recheck vetoed initialization.
-    assert_received {:started_in_recheck, _}
-    assert refreshed.assigns.home_selection == nil
-    assert refreshed.assigns.local_error =~ "next workout is unavailable"
-    assert Repo.aggregate(CoachRecommendation, :count) == 0
-  end
-
-  test "transaction rechecks policy rather than applying an expired completion transition", %{
-    user: user
-  } do
-    complete(user, @tuesday, 600)
-    socket = mount_home(user, @tuesday)
-
-    clock = fn ->
-      count = Process.get(:policy_clock_reads, 0) + 1
-      Process.put(:policy_clock_reads, count)
-      if count == 1, do: @wednesday, else: @tuesday
-    end
-
-    {:noreply, refreshed} =
-      HomeLive.handle_info(
-        {:home_day_boundary, 1},
-        assign(socket, home_now: clock, home_day_generation: 1)
-      )
-
-    assert refreshed.assigns.home_selection == nil
-    assert refreshed.assigns.local_error =~ "next workout is unavailable"
-    assert Repo.aggregate(CoachRecommendation, :count) == 0
-  end
-
-  test "isolated missing fallback fails locally and History never retries initialization", %{
-    user: user
-  } do
-    complete(user, @tuesday, 600)
-    socket = mount_home(user, @tuesday)
-    # Sandbox-only fallback failure; this is not an onboarding fixture.
-    Repo.update_all(
-      from(p in WorkoutPlan,
-        where: is_nil(p.user_id) and p.origin == :built_in and p.state == :published
-      ),
-      set: [state: :archived, archived_at: DateTime.utc_now(:second)]
-    )
-
-    refreshed = refresh(socket, @wednesday)
-    assert refreshed.assigns.home_selection == nil
-    assert present?(refreshed, "#home-initialization-error")
-    assert present?(refreshed, "a#home-fallback-reload[href='/']")
-    {:noreply, opened} = workspace_screen(refreshed, :history)
-    {:noreply, closing} = HomeLive.handle_event("close_history", %{}, opened)
-    {:noreply, closed} = workspace_screen(%{closing | redirected: nil}, :home)
-    assert closed.assigns.local_error == refreshed.assigns.local_error
-    assert Repo.aggregate(CoachRecommendation, :count) == 0
-    assert refresh(closed, @wednesday).assigns.home_selection == nil
   end
 
   test "invalid timezone has no fabricated slot, selection or writes and History can close", %{
@@ -253,7 +64,7 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     counts = counts()
     socket = mount_home(user, @tuesday)
     assert socket.assigns.slot == nil
-    assert socket.assigns.home_selection == nil
+    assert socket.assigns.home_next == nil
     assert socket.assigns.home_day_timer == nil
     assert present?(socket, "#home-progress-unavailable")
     assert present?(socket, "#home-history-toggle")
@@ -393,26 +204,8 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     |> String.trim()
   end
 
-  defp assert_started_selection(socket, selected) do
-    {:noreply, started_socket} =
-      HomeLive.handle_event(
-        "start_workout",
-        %{"client_session_id" => socket.assigns.start_client_session_id},
-        socket
-      )
-
-    session = Workouts.current_started_session(socket.assigns.current_scope)
-    assert session.plan_id == selected.plan.id
-    assert session.content_hash == selected.plan.content_hash
-    assert session.program_snapshot == selected.plan.program_json
-    assert session.client_session_id == socket.assigns.start_client_session_id
-
-    assert started_socket.redirected ==
-             {:live, :redirect, %{to: "/session/#{session.id}", kind: :push}}
-  end
-
   defp counts,
-    do: Enum.map([WorkoutPlan, WorkoutSession, CoachRecommendation], &Repo.aggregate(&1, :count))
+    do: Enum.map([WorkoutPlan, WorkoutSession], &Repo.aggregate(&1, :count))
 
   defp present?(socket, selector) do
     render_component(&HomeLive.render/1, socket.assigns)

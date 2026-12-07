@@ -3,25 +3,24 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
 
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
-  import Ecto.Query
   alias BurpeeTrainer.{Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
+  alias BurpeeTrainer.Workouts.WorkoutSession
   alias BurpeeTrainerWeb.HomeLive
 
   @now ~U[2026-09-09 12:00:00Z]
 
   test "start renders exactly the real Start control", %{conn: conn} do
     user = user_fixture()
-    plan_fixture(user)
+    queue_fixture(user, plan_fixture(user))
     {:ok, view, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")
 
     assert has_element?(
              view,
-             "#home-page[data-home-state=start] #home-action[data-primary-action=start]"
+             "#home-page[data-home-state=planned] #home-action[data-primary-action=start]"
            )
 
-    assert_primary(render(view), "start", "start", "home-action")
+    assert_primary(render(view), "planned", "start", "home-action")
   end
 
   test "resume wins over completion and renders only Resume" do
@@ -35,17 +34,22 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
     assert Repo.reload!(started) == started
   end
 
-  test "choose is reachable through legitimate missing fallback and opens chooser" do
+  test "with nothing planned the one action opens the library" do
     user = user_fixture()
-    complete(user, DateTime.add(@now, -90 * 86400), 1200)
-
-    Repo.update_all(from(p in WorkoutPlan, where: is_nil(p.user_id) and p.origin == :built_in),
-      set: [state: :archived, archived_at: @now]
-    )
-
     socket = mount_home(user)
-    assert_primary(render_home(socket), "choose", "choose", "home-title-action")
-    assert socket.assigns.home_selection == nil
+    assert_primary(render_home(socket), "library", "choose", "home-title-action")
+    assert socket.assigns.home_next == nil
+  end
+
+  test "with nothing planned, a forged Start starts nothing" do
+    user = user_fixture()
+    socket = mount_home(user)
+    token = socket.assigns.start_client_session_id
+
+    assert {:noreply, ^socket} =
+             HomeLive.handle_event("start_workout", %{"client_session_id" => token}, socket)
+
+    assert Workouts.current_started_session(Scope.for_user(user)) == nil
   end
 
   test "done today renders exactly the existing History Insights link" do
@@ -53,13 +57,6 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
     complete(user, @now, 1200)
     socket = mount_home(user)
     assert_primary(render_home(socket), "done_today", "insights", "home-history-toggle")
-  end
-
-  test "week complete renders exactly the existing History Insights link" do
-    user = user_fixture()
-    complete(user, DateTime.add(@now, -86400), 4800)
-    socket = mount_home(user)
-    assert_primary(render_home(socket), "week_complete", "insights", "home-history-toggle")
   end
 
   defp assert_primary(html, state, action, id) do

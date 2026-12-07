@@ -5,7 +5,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
 
   alias BurpeeTrainer.{Mcp, Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Workouts.{CoachRecommendation, WorkoutPlan}
+  alias BurpeeTrainer.Workouts.WorkoutPlan
 
   defp call(scope, name, arguments) do
     {:reply, %{"result" => result}} =
@@ -229,29 +229,72 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
     assert {:error, _} = call(scope, "create_workout", Map.delete(ten_by_fifteen(), "phases"))
   end
 
-  test "an edit moves Home's pick from the old workout to the new one", %{
-    user: user,
-    scope: scope
-  } do
+  test "queue_workout queues a workout with its reason, and an edit moves the item to the new workout",
+       %{scope: scope} do
     {:ok, %{"workout" => %{"id" => id}}} = call(scope, "create_workout", ten_by_fifteen())
+    BurpeeTrainer.Home.subscribe(scope)
 
-    recommendation =
-      Repo.insert!(%CoachRecommendation{
-        user_id: user.id,
-        slot_key: "test-slot",
-        slot_date: Date.utc_today(),
-        selected_workout_plan_id: id,
-        home_workout_plan_id: id
+    {:ok, %{"item" => item}} =
+      call(scope, "queue_workout", %{
+        "date" => "2026-12-09",
+        "workout_id" => id,
+        "reason" => "Your last two sessions held pace to the end."
       })
+
+    assert %{
+             "date" => "2026-12-09",
+             "source" => "coach",
+             "agent" => "Claude",
+             "status" => "planned",
+             "workout" => %{"id" => ^id}
+           } = item
+
+    assert_receive :home_changed
 
     {:ok, %{"workout" => before}} = call(scope, "get_workout", %{"id" => id})
 
     {:ok, %{"workout" => edited}} =
       call(scope, "edit_workout", Map.put(before["editable"], "id", id))
 
-    recommendation = Repo.reload(recommendation)
-    assert recommendation.home_workout_plan_id == edited["id"]
-    assert recommendation.selected_workout_plan_id == edited["id"]
+    {:ok, %{"items" => [%{"workout" => %{"id" => queued}, "status" => "planned"}]}} =
+      call(scope, "get_queue", %{"from" => "2026-12-01"})
+
+    assert queued == edited["id"]
+  end
+
+  test "queue_workout refuses a missing reason, a bad date and another user's workout",
+       %{scope: scope} do
+    {:ok, %{"workout" => %{"id" => id}}} = call(scope, "create_workout", ten_by_fifteen())
+    theirs = plan_fixture(user_fixture())
+    reason = "Your last two sessions held pace to the end."
+
+    for args <- [
+          %{"date" => "2026-12-09", "workout_id" => id, "reason" => " "},
+          %{"date" => "next week", "workout_id" => id, "reason" => reason},
+          %{"date" => "2026-12-09", "workout_id" => theirs.id, "reason" => reason},
+          %{"date" => "2026-12-09", "reason" => reason}
+        ] do
+      assert {:error, message} = call(scope, "queue_workout", args)
+      assert is_binary(message)
+    end
+
+    assert {:ok, %{"items" => []}} = call(scope, "get_queue", %{"from" => "2026-12-01"})
+  end
+
+  test "get_queue shows what the athlete undid", %{scope: scope} do
+    {:ok, %{"workout" => %{"id" => id}}} = call(scope, "create_workout", ten_by_fifteen())
+
+    {:ok, %{"item" => %{"id" => item_id}}} =
+      call(scope, "queue_workout", %{
+        "date" => "2026-12-09",
+        "workout_id" => id,
+        "reason" => "Your last two sessions held pace to the end."
+      })
+
+    {:ok, _} = BurpeeTrainer.Queue.undo(scope, item_id)
+
+    assert {:ok, %{"items" => [%{"id" => ^item_id, "status" => "undone"}]}} =
+             call(scope, "get_queue", %{"from" => "2026-12-01"})
   end
 
   test "built-in and other users' workouts cannot be edited or archived", %{scope: scope} do

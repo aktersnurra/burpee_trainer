@@ -1,0 +1,203 @@
+defmodule BurpeeTrainer.Queue do
+  @moduledoc """
+  The owner's queue of dated workouts. An agent or the owner schedules an item; it stays
+  planned until its session is saved, the owner undoes it, or the agent skips it. Nothing
+  is deleted, so the agent sees what was rejected.
+
+  A day holds one workout picked by hand: picking another undoes the earlier pick. Within a
+  day the item scheduled last comes first, so a pick by hand goes ahead of the coach's.
+  """
+
+  use Ecto.Schema
+  import Ecto.Query
+
+  alias BurpeeTrainer.Accounts.{Scope, User}
+  alias BurpeeTrainer.Queue.{Draft, Error, Item}
+  alias BurpeeTrainer.{Repo, Workouts}
+  alias BurpeeTrainer.Workouts.{WorkoutSession, WorkoutVideo}
+
+  schema "queue_items" do
+    field :user_id, :integer
+    field :workout_plan_id, :integer
+    field :workout_video_id, :integer
+    field :scheduled_on, :date
+    field :source, Ecto.Enum, values: [:coach, :manual]
+    field :agent, :string
+    field :reason, :string
+    field :status, Ecto.Enum, values: [:planned, :done, :skipped, :undone], default: :planned
+    field :session_id, :integer
+    timestamps(type: :utc_datetime, updated_at: false)
+  end
+
+  @spec schedule(Scope.t(), Draft.t()) :: {:ok, Item.t()} | {:error, Error.t()}
+  def schedule(%Scope{user: %User{id: user_id}} = scope, %Draft{} = draft) do
+    if workout_available?(scope, draft.workout) do
+      {:ok, row} = Repo.transaction(fn -> insert(user_id, draft) end)
+      {:ok, item(row)}
+    else
+      {:error, Error.new(:workout_unavailable, %{workout: draft.workout})}
+    end
+  end
+
+  defp insert(user_id, %Draft{workout: {kind, workout_id}} = draft) do
+    {source, agent} = source_columns(draft.source)
+    if source == :manual, do: undo_manual_picks(user_id, draft.scheduled_on)
+
+    Repo.insert!(%__MODULE__{
+      user_id: user_id,
+      workout_plan_id: if(kind == :plan, do: workout_id),
+      workout_video_id: if(kind == :video, do: workout_id),
+      scheduled_on: draft.scheduled_on,
+      source: source,
+      agent: agent,
+      reason: draft.reason
+    })
+  end
+
+  defp source_columns(:manual), do: {:manual, nil}
+  defp source_columns({:coach, agent}), do: {:coach, agent}
+
+  @doc "The planned items dated `date` or later: earliest day first, and within a day the one scheduled last."
+  @spec planned_from(Scope.t(), Date.t()) :: [Item.t()]
+  def planned_from(%Scope{user: %User{id: user_id}}, %Date{} = date) do
+    Repo.all(
+      from q in __MODULE__,
+        where: q.user_id == ^user_id and q.status == :planned and q.scheduled_on >= ^date,
+        order_by: [asc: q.scheduled_on, desc: q.id]
+    )
+    |> Enum.map(&item/1)
+  end
+
+  @doc "Every item dated `date` or later, whatever became of it, in the same order."
+  @spec items_from(Scope.t(), Date.t()) :: [Item.t()]
+  def items_from(%Scope{user: %User{id: user_id}}, %Date{} = date) do
+    Repo.all(
+      from q in __MODULE__,
+        where: q.user_id == ^user_id and q.scheduled_on >= ^date,
+        order_by: [asc: q.scheduled_on, desc: q.id]
+    )
+    |> Enum.map(&item/1)
+  end
+
+  @doc "The agent that queued most recently, if any ever did."
+  @spec latest_agent(Scope.t()) :: String.t() | nil
+  def latest_agent(%Scope{user: %User{id: user_id}}) do
+    Repo.one(
+      from q in __MODULE__,
+        where: q.user_id == ^user_id and q.source == :coach,
+        order_by: [desc: q.id],
+        limit: 1,
+        select: q.agent
+    )
+  end
+
+  @doc """
+  Starts a planned item's workout. The item holds the session from here on; saving the
+  session makes the item done (`complete_for_session/1`).
+  """
+  @spec start(Scope.t(), pos_integer(), Ecto.UUID.t()) ::
+          {:ok, WorkoutSession.t()} | {:error, Error.t()}
+  def start(%Scope{user: %User{id: user_id}} = scope, id, client_session_id)
+      when is_integer(id) and is_binary(client_session_id) do
+    owned = from q in __MODULE__, where: q.id == ^id and q.user_id == ^user_id
+
+    with %__MODULE__{status: :planned} = row <- Repo.one(owned),
+         {:ok, session} <- start_workout(scope, workout(row), client_session_id),
+         {1, _} <-
+           Repo.update_all(where(owned, status: :planned), set: [session_id: session.id]) do
+      {:ok, session}
+    else
+      nil -> {:error, Error.new(:item_not_found, %{id: id})}
+      {:error, _} -> {:error, Error.new(:workout_unavailable, %{id: id})}
+      _not_planned -> {:error, Error.new(:item_not_planned, %{id: id})}
+    end
+  end
+
+  @doc "Makes the item a saved session was started from done. Call it in the session's transaction."
+  @spec complete_for_session(pos_integer()) :: :ok
+  def complete_for_session(session_id) when is_integer(session_id) do
+    Repo.update_all(
+      from(q in __MODULE__, where: q.session_id == ^session_id and q.status == :planned),
+      set: [status: :done]
+    )
+
+    :ok
+  end
+
+  @doc "A deleted session never happened: its item is planned again. Call it in the session's transaction."
+  @spec release_for_session(pos_integer()) :: :ok
+  def release_for_session(session_id) when is_integer(session_id) do
+    Repo.update_all(
+      from(q in __MODULE__, where: q.session_id == ^session_id),
+      set: [status: :planned, session_id: nil]
+    )
+
+    :ok
+  end
+
+  @doc "An edited workout replaces the old one in every planned item. Call it in the edit's transaction."
+  @spec repoint_plan(pos_integer(), pos_integer(), pos_integer()) :: :ok
+  def repoint_plan(user_id, old_plan_id, new_plan_id) do
+    Repo.update_all(
+      from(q in __MODULE__,
+        where:
+          q.user_id == ^user_id and q.workout_plan_id == ^old_plan_id and q.status == :planned
+      ),
+      set: [workout_plan_id: new_plan_id]
+    )
+
+    :ok
+  end
+
+  defp start_workout(scope, {:plan, id}, token), do: Workouts.start_plan(scope, id, token)
+  defp start_workout(scope, {:video, id}, token), do: Workouts.start_video(scope, id, token)
+
+  defp undo_manual_picks(user_id, date) do
+    Repo.update_all(
+      from(q in __MODULE__,
+        where:
+          q.user_id == ^user_id and q.scheduled_on == ^date and q.source == :manual and
+            q.status == :planned
+      ),
+      set: [status: :undone, session_id: nil]
+    )
+  end
+
+  @spec undo(Scope.t(), pos_integer()) :: {:ok, Item.t()} | {:error, Error.t()}
+  def undo(%Scope{user: %User{id: user_id}}, id) when is_integer(id) do
+    planned = from q in __MODULE__, where: q.id == ^id and q.user_id == ^user_id
+
+    case Repo.update_all(where(planned, status: :planned), set: [status: :undone]) do
+      {1, _} ->
+        {:ok, planned |> Repo.one!() |> item()}
+
+      {0, _} ->
+        case Repo.one(planned) do
+          nil -> {:error, Error.new(:item_not_found, %{id: id})}
+          row -> {:error, Error.new(:item_not_planned, %{id: id, status: item(row).status})}
+        end
+    end
+  end
+
+  defp workout_available?(scope, {:plan, id}),
+    do: match?({:ok, _}, Workouts.get_library_plan(scope, id))
+
+  defp workout_available?(_scope, {:video, id}),
+    do: Repo.exists?(from v in WorkoutVideo, where: v.id == ^id and v.available)
+
+  defp item(%__MODULE__{} = row) do
+    %Item{
+      id: row.id,
+      workout: workout(row),
+      scheduled_on: row.scheduled_on,
+      source: if(row.source == :coach, do: {:coach, row.agent}, else: :manual),
+      reason: row.reason,
+      status: if(row.status == :done, do: {:done, row.session_id}, else: row.status)
+    }
+  end
+
+  defp workout(%{workout_plan_id: id, workout_video_id: nil}) when is_integer(id), do: {:plan, id}
+
+  defp workout(%{workout_plan_id: nil, workout_video_id: id}) when is_integer(id),
+    do: {:video, id}
+end

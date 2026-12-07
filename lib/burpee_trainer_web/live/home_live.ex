@@ -1,11 +1,11 @@
 defmodule BurpeeTrainerWeb.HomeLive do
-  @moduledoc "Present-tense home surface for the current deterministic recommendation."
+  @moduledoc "Home: the next workout in the queue, or the library; and Progress."
 
   use BurpeeTrainerWeb, :live_view
 
-  alias BurpeeTrainer.{Home, Repo, Workouts}
-  alias BurpeeTrainer.Coach.{Policy, Summary}
-  alias BurpeeTrainer.Workouts.{Inspection, WorkoutSession}
+  alias BurpeeTrainer.{Home, Queue, Workouts}
+  alias BurpeeTrainer.Coach.Summary
+  alias BurpeeTrainer.Workouts.WorkoutSession
 
   alias BurpeeTrainerWeb.{
     HomeScreen,
@@ -107,9 +107,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
         HistoryScreen.open(socket)
 
       :home when previous != :home ->
-        if socket.assigns.home_state == :choose or not is_nil(socket.assigns.home_selection),
-          do: HomeChooser.refresh_alternatives(socket),
-          else: socket
+        HomeChooser.refresh_alternatives(socket)
 
       :home ->
         socket
@@ -133,18 +131,18 @@ defmodule BurpeeTrainerWeb.HomeLive do
     socket = refresh_home_facts(socket, socket.assigns.home_now.())
 
     socket =
-      if socket.assigns.chooser_open? and not is_nil(socket.assigns.home_selection),
+      if socket.assigns.chooser_open?,
         do: HomeChooser.refresh_alternatives(socket),
         else: socket
 
-    {:noreply, socket}
+    {:noreply, HomeCoach.refresh(socket)}
   end
 
   def handle_info({:home_day_boundary, generation}, socket) do
     if generation == socket.assigns.home_day_generation do
       now = socket.assigns.home_now.()
 
-      {:noreply, socket |> refresh_at_boundary(now) |> schedule_home_day()}
+      {:noreply, socket |> refresh_home_facts(now) |> schedule_home_day()}
     else
       {:noreply, socket}
     end
@@ -176,95 +174,6 @@ defmodule BurpeeTrainerWeb.HomeLive do
       else: socket
   end
 
-  defp refresh_at_boundary(socket, now) do
-    a = socket.assigns
-
-    case Policy.required_slot(a.current_scope, now) do
-      {:error, _} ->
-        # The loader's genuine timezone error path cannot initialize a selection.
-        refresh_home_facts(socket, now)
-
-      {:ok, fresh_slot} ->
-        previous_state = a.slot && a.slot.home_state
-
-        if previous_state in [:done_today, :week_complete] and
-             fresh_slot.home_state == :workout_needed and is_nil(a.home_selection) and
-             is_nil(Workouts.current_started_session(a.current_scope)) do
-          updated = initialize_transition_selection(socket, previous_state, fresh_slot, now)
-
-          if updated.assigns.home_selection,
-            do: refresh_home_facts(updated, now),
-            else: refresh_history_at(updated, now)
-        else
-          refresh_home_facts(socket, now)
-        end
-    end
-  end
-
-  # Deletion can return a completion-only mount to a workout-needed slot. Initialize
-  # only an absent workspace; never replace an existing selection.
-
-  defp restore_workspace_after_history_delete(socket) do
-    socket = refresh_home_facts(socket, socket.assigns.home_now.())
-    a = socket.assigns
-
-    if match?(%{home_state: :workout_needed}, a.slot) and is_nil(a.home_selection) and
-         is_nil(a.started_session),
-       do: HomeWorkspace.assign_workspace(socket),
-       else: socket
-  end
-
-  # Day-boundary refresh write exception: initialize the existing deterministic fallback
-  # after a completion state expires.
-
-  defp initialize_transition_selection(socket, previous_state, fresh_slot, now) do
-    a = socket.assigns
-
-    if previous_state in [:done_today, :week_complete] and
-         fresh_slot.home_state == :workout_needed and
-         is_nil(a.home_selection) and is_nil(a.started_session) do
-      result =
-        Repo.immediate_transaction(fn ->
-          with {:ok, %{home_state: :workout_needed} = fresh_slot} <-
-                 Policy.required_slot(a.current_scope, a.home_now.()),
-               nil <- Workouts.current_started_session(a.current_scope) do
-            case Workouts.ensure_home_selection(a.current_scope, fresh_slot) do
-              {:ok, selected} -> {:selected, fresh_slot, selected}
-              {:error, _} -> Repo.rollback({:home_refresh_unavailable, :missing_selection})
-            end
-          else
-            _ -> Repo.rollback(:home_refresh_unavailable)
-          end
-        end)
-
-      case result do
-        {:ok, {:selected, slot, selected}} ->
-          socket
-          |> assign(
-            slot: slot,
-            home_selection: selected,
-            inspection_rows: Inspection.rows(selected.plan),
-            local_error: nil
-          )
-          |> HomeChooser.refresh_alternatives()
-
-        {:error, {:home_refresh_unavailable, :missing_selection}} ->
-          # An actual failed fallback rolls back before the loader derives :choose.
-          socket
-          |> assign_home(now)
-          |> HomeChooser.refresh_alternatives()
-          |> assign(local_error: "The next workout is unavailable. Reload Home to try again.")
-
-        {:error, _} ->
-          assign(socket,
-            local_error: "The next workout is unavailable. Reload Home to try again."
-          )
-      end
-    else
-      socket
-    end
-  end
-
   # A start toggle changed on the device (it remembers it); Home renders it so from now on.
   @impl true
   def handle_event("start_choice", %{"choice" => choice, "pressed" => pressed}, socket),
@@ -291,7 +200,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
              not is_nil(socket.assigns.history_selected_session) and
              is_nil(updated.assigns.history_selected_session) and
              is_nil(updated.assigns.history_error),
-           do: restore_workspace_after_history_delete(updated),
+           do: refresh_home_facts(updated, updated.assigns.home_now.()),
            else: updated
 
       {:noreply, updated}
@@ -302,7 +211,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   def handle_event(event, params, socket)
       when event in ["coach_goal_confirm", "coach_goal_dismiss"] do
-    if socket.assigns.workspace_screen == :home,
+    if socket.assigns.workspace_screen == :history,
       do: HomeCoach.handle_event(event, params, socket),
       else: {:noreply, socket}
   end
@@ -310,29 +219,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
   def handle_event(_event, _params, %{assigns: %{workspace_screen: screen}} = socket)
       when screen != :home, do: {:noreply, socket}
 
-  def handle_event(
-        event,
-        params,
-        %{assigns: %{home_selection: nil, home_state: :choose}} = socket
-      )
-      when event in [
-             "open_chooser",
-             "close_chooser",
-             "tab",
-             "select_alternative",
-             "delete_workout",
-             "toggle_filters",
-             "filter",
-             "reset_filters"
-           ] do
-    HomeChooser.handle_event(event, params, socket)
-  end
-
-  def handle_event(event, _params, %{assigns: %{home_selection: nil}} = socket)
-      when event != "resume_recommendation",
-      do: {:noreply, socket}
-
-  def handle_event(event, params, socket)
+  def handle_event(event, params, %{assigns: %{home_state: state}} = socket)
       when event in [
              "close_chooser",
              "delete_workout",
@@ -344,7 +231,9 @@ defmodule BurpeeTrainerWeb.HomeLive do
              "reset_filters",
              "toggle_group"
            ] do
-    HomeChooser.handle_event(event, params, socket)
+    if state == :library or match?({:planned, _}, state),
+      do: HomeChooser.handle_event(event, params, socket),
+      else: {:noreply, socket}
   end
 
   def handle_event("toggle_summary", _, socket),
@@ -353,10 +242,18 @@ defmodule BurpeeTrainerWeb.HomeLive do
   def handle_event("start_workout", %{"client_session_id" => token}, socket) do
     a = socket.assigns
 
-    if a.home_selection && token == a.start_client_session_id do
-      start_result(socket, Workouts.start_home_workout(a.current_scope, a.home_selection, token))
+    if a.home_next && token == a.start_client_session_id do
+      start_result(socket, Queue.start(a.current_scope, a.home_next.item.id, token))
     else
       {:noreply, socket}
+    end
+  end
+
+  # One tap takes the item off the queue; it stays there as undone for the agent to read.
+  def handle_event("undo_item", _params, %{assigns: %{home_next: %{item: item}}} = socket) do
+    case Queue.undo(socket.assigns.current_scope, item.id) do
+      {:ok, _} -> {:noreply, HomeWorkspace.show_next(socket, false)}
+      {:error, _} -> {:noreply, HomeWorkspace.show_next(socket, false)}
     end
   end
 
@@ -418,6 +315,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
           home_primary_action: BurpeeTrainer.Home.State.primary_action(state),
           slot: facts.slot,
           started_session: facts.started_session,
+          coach_agent: facts.agent,
           home_error: nil
         )
         |> HomeScreen.assign_results(facts.results)
@@ -430,6 +328,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
           home_primary_action: nil,
           slot: nil,
           started_session: nil,
+          coach_agent: nil,
           history_available?: false,
           home_error: "Weekly progress is unavailable because your timezone could not be read."
         )

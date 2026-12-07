@@ -1,186 +1,76 @@
 defmodule BurpeeTrainer.HomeTest do
   use BurpeeTrainer.DataCase, async: false
 
-  import Ecto.Query
   import BurpeeTrainer.Fixtures
 
-  alias BurpeeTrainer.{Home, Repo, Workouts}
+  alias BurpeeTrainer.{Home, Queue, Workouts}
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Workouts.{CoachRecommendation, WorkoutPlan}
+  alias BurpeeTrainer.Queue.Draft
 
   @now ~U[2025-09-03 12:00:00Z]
-  @monday ~U[2025-09-01 10:00:00Z]
+  @today ~D[2025-09-03]
 
-  test "every user gets a persisted, startable Home selection" do
-    for {label, setup} <- [
-          {"first use", fn _user -> :ok end},
-          {"history only", &completed_session(&1, @monday)},
-          {"plan only", &plan_fixture/1},
-          {"history and plan",
-           fn user ->
-             plan_fixture(user)
-             completed_session(user, @monday)
-           end}
-        ] do
-      user = user_fixture()
-      setup.(user)
-
-      assert recommendation_snapshot(user) == [], label
-      assert {:ok, facts} = Home.facts(Scope.for_user(user), @now)
-
-      assert {:start, %{recommendation_id: recommendation_id, plan: %{id: plan_id} = plan}} =
-               Home.state(facts)
-
-      assert [{^recommendation_id, _selected, ^plan_id, 1}] = recommendation_snapshot(user)
-      if label == "first use", do: assert(%{name: "Starter Six-Count", origin: :built_in} = plan)
-    end
+  defp queue(scope, plan, date, reason \\ "You held pace to the end last time.") do
+    {:ok, draft} = Draft.coach({:plan, plan.id}, date, "Claude", reason)
+    {:ok, item} = Queue.schedule(scope, draft)
+    item
   end
 
-  test "eligible owner facts and results exclude another user's recommendation, selection, session, and history" do
-    owner = user_fixture()
-    other = user_fixture()
-    _owner_plan = plan_fixture(owner)
-    owner_history = completed_session(owner, @monday)
-    other_plan = plan_fixture(other)
-    other_history = completed_session(other, DateTime.add(@now, -1, :hour))
+  test "with nothing planned Home is the library" do
+    scope = scope_fixture()
+    plan_fixture(scope.user)
 
-    {:ok, other_selection} =
-      Workouts.ensure_home_selection(
-        Scope.for_user(other),
-        slot(other, DateTime.utc_now(:second))
-      )
-
-    {:ok, other_selected} =
-      Workouts.select_home_workout(Scope.for_user(other), other_selection, other_plan.id)
-
-    assert other_selected.plan.id == other_plan.id
-
-    assert %CoachRecommendation{user_id: other_id, home_workout_plan_id: other_plan_id} =
-             Repo.get!(CoachRecommendation, other_selected.recommendation_id)
-
-    assert other_id == other.id
-    assert other_plan_id == other_plan.id
-
-    {:ok, other_started} =
-      Workouts.start_home_workout(Scope.for_user(other), other_selected, Ecto.UUID.generate())
-
-    assert {:ok, facts} = Home.facts(Scope.for_user(owner), @now)
-
-    assert %{recommendation_id: recommendation_id, plan: %{id: plan_id} = selected_plan} =
-             facts.selection
-
-    assert %CoachRecommendation{user_id: owner_id, home_workout_plan_id: owner_plan_id} =
-             Repo.get!(CoachRecommendation, recommendation_id)
-
-    assert owner_id == owner.id
-    assert owner_plan_id == plan_id
-
-    assert selected_plan.user_id == owner.id or
-             (is_nil(selected_plan.user_id) and selected_plan.origin == :built_in)
-
-    refute plan_id == other_plan.id
-    refute recommendation_id == other_selected.recommendation_id
-    assert facts.started_session == nil
-    assert facts.results.today == []
-    assert Enum.map(facts.results.week, & &1.id) == [owner_history.id]
-    refute other_history.id in Enum.map(facts.results.week, & &1.id)
-    refute other_started.id in Enum.map(facts.results.week, & &1.id)
+    assert {:ok, facts} = Home.facts(scope, @now)
+    assert Home.state(facts) == :library
   end
 
-  test "current selection lookup is read-only for first use without a pointer" do
-    user = user_fixture()
-    scope = Scope.for_user(user)
-    current = slot(user, DateTime.utc_now(:second))
-    before = recommendation_snapshot(user)
+  test "Home shows the first planned item from today on, with its workout and the agent" do
+    scope = scope_fixture()
+    plan = plan_fixture(scope.user)
+    _missed = queue(scope, plan, ~D[2025-09-02])
+    _later = queue(scope, plan, ~D[2025-09-05])
+    today = queue(scope, plan, @today)
 
-    assert Workouts.current_home_selection(scope, current) == nil
-    assert recommendation_snapshot(user) == before
-    assert Workouts.current_started_session(scope) == nil
+    assert {:ok, facts} = Home.facts(scope, @now)
+    assert {:planned, %{item: ^today, workout: %{id: plan_id}}} = Home.state(facts)
+    assert plan_id == plan.id
+    assert facts.agent == "Claude"
   end
 
-  test "started, done-today, and week-complete guards preserve an existing recommendation" do
-    for guard <- [:started, :done_today, :week_complete] do
-      user = user_fixture()
-      _plan = plan_fixture(user)
+  test "another user's queue is never Home's" do
+    scope = scope_fixture()
+    other = scope_fixture()
+    queue(other, plan_fixture(other.user), @today)
 
-      {:ok, selection} =
-        Workouts.ensure_home_selection(
-          Scope.for_user(user),
-          slot(user, DateTime.utc_now(:second))
-        )
-
-      before = recommendation_snapshot(user)
-
-      facts =
-        case guard do
-          :started ->
-            {:ok, started} =
-              Workouts.start_home_workout(Scope.for_user(user), selection, Ecto.UUID.generate())
-
-            started_id = started.id
-            assert {:ok, facts} = Home.facts(Scope.for_user(user), @now)
-            assert {:resume, %{id: ^started_id}} = Home.state(facts)
-            facts
-
-          :done_today ->
-            completed = completed_session(user, DateTime.add(@now, -1, :hour))
-            assert {:ok, facts} = Home.facts(Scope.for_user(user), @now)
-            assert {:done_today, %{today: [^completed], week: [^completed]}} = Home.state(facts)
-            assert facts.results == %{today: [completed], week: [completed]}
-            facts
-
-          :week_complete ->
-            completed = completed_session(user, @monday, 4_800)
-            assert {:ok, facts} = Home.facts(Scope.for_user(user), @now)
-            assert {:week_complete, %{today: [], week: [^completed]}} = Home.state(facts)
-            assert facts.results == %{today: [], week: [completed]}
-            facts
-        end
-
-      assert facts.selection == nil
-      assert recommendation_snapshot(user) == before
-    end
+    assert {:ok, facts} = Home.facts(scope, @now)
+    assert Home.state(facts) == :library
+    assert facts.agent == nil
   end
 
-  test "draft and archived plans never become the Home selection" do
-    user = user_fixture()
-    _draft = workout_plan_draft_fixture(user)
-    published = plan_fixture(user)
-    {:ok, _archived} = Workouts.archive_plan(Scope.for_user(user), published.id)
+  test "an item whose workout was archived is passed over" do
+    scope = scope_fixture()
+    archived = plan_fixture(scope.user)
+    kept = plan_fixture(scope.user)
+    queue(scope, archived, @today)
+    later = queue(scope, kept, ~D[2025-09-04])
+    {:ok, _} = Workouts.archive_plan(scope, archived.id)
 
-    assert %WorkoutPlan{user_id: nil, origin: :built_in, state: :published} =
-             Repo.one!(
-               from(plan in WorkoutPlan,
-                 where:
-                   is_nil(plan.user_id) and plan.origin == :built_in and plan.state == :published,
-                 limit: 1
-               )
-             )
-
-    assert {:ok, facts} = Home.facts(Scope.for_user(user), @now)
-    assert %{plan: %{user_id: nil, origin: :built_in}} = facts.selection
-    assert {:start, _} = Home.state(facts)
-    assert [{_, _, _, _}] = recommendation_snapshot(user)
+    assert {:ok, facts} = Home.facts(scope, @now)
+    assert {:planned, %{item: ^later}} = Home.state(facts)
   end
 
-  test "missing built-in fallback leaves an eligible user in choose without writing a recommendation" do
-    user = user_fixture()
-    _history = completed_session(user, @monday)
+  test "a day already trained shows its result, whatever is planned" do
+    scope = scope_fixture()
+    queue(scope, plan_fixture(scope.user), @today)
 
-    from(plan in WorkoutPlan,
-      where: is_nil(plan.user_id) and plan.origin == :built_in and plan.state == :published
-    )
-    |> Repo.all()
-    |> Enum.each(fn plan ->
-      plan
-      |> WorkoutPlan.archive_changeset(@now)
-      |> Repo.update!()
-    end)
+    free_form_session_fixture(scope.user, %{
+      completed_at: DateTime.add(@now, -1, :hour),
+      duration_sec_actual: 1200,
+      burpee_count_actual: 100
+    })
 
-    assert {:ok, facts} = Home.facts(Scope.for_user(user), @now)
-    assert facts.selection == nil
-    assert :choose = Home.state(facts)
-    assert recommendation_snapshot(user) == []
+    assert {:ok, facts} = Home.facts(scope, @now)
+    assert {:done_today, %{today: [_session]}} = Home.state(facts)
   end
 
   test "an invalid timezone is returned as a Home error" do
@@ -188,33 +78,5 @@ defmodule BurpeeTrainer.HomeTest do
 
     assert {:error, :invalid_timezone} =
              Home.facts(Scope.for_user(user), DateTime.utc_now(:second))
-  end
-
-  defp completed_session(user, completed_at, duration_sec \\ 100) do
-    free_form_session_fixture(user, %{
-      completed_at: completed_at,
-      duration_sec_actual: duration_sec,
-      burpee_count_actual: 30
-    })
-  end
-
-  defp recommendation_snapshot(user) do
-    Repo.all(
-      from(recommendation in CoachRecommendation,
-        where: recommendation.user_id == ^user.id,
-        order_by: [asc: recommendation.id],
-        select: {
-          recommendation.id,
-          recommendation.selected_workout_plan_id,
-          recommendation.home_workout_plan_id,
-          recommendation.home_revision
-        }
-      )
-    )
-  end
-
-  defp slot(user, now) do
-    {:ok, slot} = BurpeeTrainer.Coach.Policy.required_slot(Scope.for_user(user), now)
-    slot
   end
 end

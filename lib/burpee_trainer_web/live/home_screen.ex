@@ -2,7 +2,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
   @moduledoc "Home.State-driven card presentation and result field projection."
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
-  alias BurpeeTrainerWeb.{Fmt, HomeCoachComponents, HomeWorkoutComponents}
+  alias BurpeeTrainerWeb.{Fmt, HomeWorkoutComponents}
 
   def assign_results(socket, results) do
     case results do
@@ -157,78 +157,46 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                   <.icon name="hero-arrow-path" class="size-5" />
                 </a>
               </section>
-            <% {state, _results} when state in [:done_today, :week_complete] -> %>
-              <%= if @result_today_session do %>
-                <section
-                  id="home-done-today"
-                  class="home-result"
-                  data-expanded="true"
-                >
-                  <h1 class="home-state-heading">
-                    <.done_title>
-                      {@result_today_session.display_name_snapshot ||
-                        Fmt.burpee_type(@result_today_session.burpee_type)}
-                    </.done_title>
-                  </h1>
-                  <p
-                    id={
-                      if(@result_today_count == 1,
-                        do: "home-result-actual-seconds",
-                        else: "home-today-session-meta"
-                      )
-                    }
-                    data-duration-sec={@result_today_session.duration_sec_actual}
-                    class="home-result-meta"
-                  >
-                    {Fmt.duration_sec(@result_today_session.duration_sec_actual)} · {@result_today_session.burpee_count_actual ||
-                      0} reps
-                  </p>
-                  <p
-                    :if={@result_today_count > 1}
-                    id="home-result-actual-seconds"
-                    data-duration-sec={@result_actual_seconds}
-                    class="home-result-meta"
-                  >
-                    Today total · {Fmt.duration_sec(@result_actual_seconds)} · {@result_today_reps} reps
-                  </p>
-                </section>
-              <% else %>
-                <section
-                  id="home-week-complete"
-                  class="home-result"
-                  data-expanded="true"
-                >
-                  <h1 class="home-state-heading">
-                    <.done_title>Training target complete</.done_title>
-                  </h1>
-                  <p
-                    id="home-result-actual-seconds"
-                    data-duration-sec={@slot.completed_sec}
-                    class="home-result-meta"
-                  >
-                    {Fmt.duration_sec(@slot.completed_sec)} · {@result_reps.six_count +
-                      @result_reps.navy_seal} reps
-                  </p>
-                </section>
-              <% end %>
-              <p
+            <% {:done_today, _results} -> %>
+              <section
                 :if={@result_today_session}
-                id="home-done-status"
-                class="home-result-insight home-result-status"
+                id="home-done-today"
+                class="home-result"
+                data-expanded="true"
               >
-                Done for today.
+                <h1 class="home-state-heading">
+                  <.done_title>
+                    {@result_today_session.display_name_snapshot ||
+                      Fmt.burpee_type(@result_today_session.burpee_type)}
+                  </.done_title>
+                </h1>
+                <p
+                  id={
+                    if(@result_today_count == 1,
+                      do: "home-result-actual-seconds",
+                      else: "home-today-session-meta"
+                    )
+                  }
+                  data-duration-sec={@result_today_session.duration_sec_actual}
+                  class="home-result-meta"
+                >
+                  {Fmt.duration_sec(@result_today_session.duration_sec_actual)} · {@result_today_session.burpee_count_actual ||
+                    0} reps
+                </p>
+                <p
+                  :if={@result_today_count > 1}
+                  id="home-result-actual-seconds"
+                  data-duration-sec={@result_actual_seconds}
+                  class="home-result-meta"
+                >
+                  Today total · {Fmt.duration_sec(@result_actual_seconds)} · {@result_today_reps} reps
+                </p>
+              </section>
+              <%!-- The app keeps no analytics: how it went is the coach's to say. --%>
+              <p id="home-done-status" class="home-result-insight home-result-status">
+                Done for today. Ask {@coach_agent || "your coach"} how it went.
               </p>
-              <%!-- Done is when there is something to read: the week and what the coach left
-                   sit open under the result. --%>
-              <HomeCoachComponents.panel
-                current_scope={@current_scope}
-                coach_week={@coach_week}
-                arrived_at={@home_arrival && @home_arrival.completed_at}
-                progress_summary={@progress_summary}
-                coach_status={@coach_status}
-                coach_goals={@streams.coach_goals}
-              />
-            <% {:start, _selection} -> %>
+            <% {:planned, _next} -> %>
               <HomeWorkoutComponents.workspace
                 expanded?={@expanded?}
                 start_choices={@start_choices}
@@ -245,9 +213,10 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 alternatives_empty?={@alternatives_empty?}
                 alternatives_filtered_out?={@alternatives_filtered_out?}
                 alternatives={@streams.alternatives}
-                home_selection={@home_selection}
+                home_next={@home_next}
+                today={@slot.slot_date}
               />
-            <% :choose -> %>
+            <% :library -> %>
               <HomeWorkoutComponents.choose
                 local_error={@local_error}
                 chooser_open?={@chooser_open?}
@@ -259,7 +228,6 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 alternatives_empty?={@alternatives_empty?}
                 alternatives_filtered_out?={@alternatives_filtered_out?}
                 alternatives={@streams.alternatives}
-                home_selection={@home_selection}
               />
           <% end %>
         </div>

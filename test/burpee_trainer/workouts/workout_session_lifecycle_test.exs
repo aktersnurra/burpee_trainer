@@ -9,7 +9,6 @@ defmodule BurpeeTrainer.Workouts.WorkoutSessionLifecycleTest do
   alias BurpeeTrainer.{Repo, Workouts}
 
   alias BurpeeTrainer.Workouts.{
-    CoachRecommendation,
     Error,
     WorkoutSession
   }
@@ -167,35 +166,16 @@ defmodule BurpeeTrainer.Workouts.WorkoutSessionLifecycleTest do
   end
 
   describe "Resume and completion" do
-    test "Resume scopes exact user/session and uses the stored snapshot after archive and recommendation replacement" do
+    test "Resume scopes exact user/session and uses the stored snapshot after archive" do
       user = user_fixture()
       intruder = user_fixture()
       plan = plan_fixture(user)
-
-      fallback =
-        Repo.one!(
-          from(candidate in BurpeeTrainer.Workouts.WorkoutPlan,
-            where:
-              candidate.origin == :built_in and candidate.state == :published and
-                candidate.name == "Built-in Steady 10"
-          )
-        )
-
-      recommendation =
-        %CoachRecommendation{
-          user_id: user.id,
-          slot_key: "resume-#{System.unique_integer([:positive])}",
-          slot_date: Date.utc_today(),
-          selected_workout_plan_id: plan.id
-        }
-        |> Repo.insert!()
 
       assert {:ok, started} =
                Workouts.start_plan(Scope.for_user(user), plan.id, Ecto.UUID.generate())
 
       snapshot = started.program_snapshot
       assert {:ok, _archived} = Workouts.archive_plan(Scope.for_user(user), plan.id)
-      assert Repo.reload(recommendation).selected_workout_plan_id == fallback.id
 
       assert {:ok, resumed} = Workouts.resume_session(Scope.for_user(user), started.id)
       assert resumed.id == started.id

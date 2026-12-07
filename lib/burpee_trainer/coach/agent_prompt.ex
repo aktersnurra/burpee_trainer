@@ -17,7 +17,8 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
                  "it with shorter sets and fuller recovery inside the same reps and duration."
 
   @planner_task """
-  Plan the athlete's next session with plan_next_workout. Prefer a saved or built-in workout \
+  Plan the athlete's sessions with queue_workout, one dated workout at a time; read get_queue \
+  first and leave alone what they undid. Prefer a saved or built-in workout \
   that fits (its workout_id); otherwise design one (its workout). Base it on their recent \
   sessions of this burpee type: stay near the reps they have been doing, and go easier only \
   when their feedback, fatigue or memory gives a reason. A level that lapsed from missed weeks is no \

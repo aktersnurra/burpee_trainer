@@ -2,56 +2,44 @@ defmodule BurpeeTrainer.Home.StateTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias BurpeeTrainer.Home.{Facts, State}
+  alias BurpeeTrainer.Home.{Facts, Next, State}
 
   defp facts_gen do
     gen all(
           home_state <- member_of([:workout_needed, :done_today, :week_complete]),
           started_id <- one_of([constant(nil), positive_integer()]),
-          selection_id <- one_of([constant(nil), positive_integer()]),
+          next_id <- one_of([constant(nil), positive_integer()]),
           result_id <- positive_integer()
         ) do
-      started = if is_nil(started_id), do: nil, else: %{id: started_id, token: result_id}
-      selection = if is_nil(selection_id), do: nil, else: %{plan: %{id: selection_id}}
-      results = %{today: [%{id: result_id}], week: [%{id: result_id + 1}]}
-
-      facts(home_state, started, selection, results)
+      %Facts{
+        slot: %{home_state: home_state},
+        started_session: started_id && %{id: started_id},
+        next: next_id && %Next{item: %{id: next_id}, workout: %{id: next_id}},
+        results: %{today: [%{id: result_id}], week: []},
+        agent: nil
+      }
     end
   end
 
-  property "generated facts derive their exact state payload and exactly one primary action" do
+  property "a session in progress comes first, then a trained day, then the queue, then the library" do
     check all(facts <- facts_gen()) do
-      expected = expected_state(facts)
+      state = State.derive(facts)
 
-      assert State.derive(facts) == expected
-      assert State.primary_action(State.derive(facts)) == expected_action(expected)
+      cond do
+        facts.started_session ->
+          assert state == {:resume, facts.started_session}
 
-      assert State.primary_action(State.derive(facts)) in [:resume, :start, :choose, :insights]
+        facts.slot.home_state == :done_today ->
+          assert state == {:done_today, facts.results}
+
+        facts.next ->
+          assert state == {:planned, facts.next}
+
+        true ->
+          assert state == :library
+      end
+
+      assert State.primary_action(state) in [:resume, :start, :choose, :insights]
     end
-  end
-
-  defp expected_state(%Facts{started_session: %{} = session}), do: {:resume, session}
-
-  defp expected_state(%Facts{slot: %{home_state: :done_today}, results: results}),
-    do: {:done_today, results}
-
-  defp expected_state(%Facts{slot: %{home_state: :week_complete}, results: results}),
-    do: {:week_complete, results}
-
-  defp expected_state(%Facts{selection: %{} = selection}), do: {:start, selection}
-  defp expected_state(%Facts{}), do: :choose
-
-  defp expected_action({:resume, _}), do: :resume
-  defp expected_action({:start, _}), do: :start
-  defp expected_action(:choose), do: :choose
-  defp expected_action({state, _}) when state in [:done_today, :week_complete], do: :insights
-
-  defp facts(home_state, started, selection, results) do
-    %Facts{
-      slot: %{home_state: home_state},
-      started_session: started,
-      selection: selection,
-      results: results
-    }
   end
 end

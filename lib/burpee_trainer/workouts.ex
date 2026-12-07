@@ -9,7 +9,6 @@ defmodule BurpeeTrainer.Workouts do
 
   alias Ecto.Multi
   alias BurpeeTrainer.Accounts.{Scope, User}
-  alias BurpeeTrainer.Coach.Policy
 
   alias BurpeeTrainer.{PlanCompiler, UserTime}
 
@@ -24,9 +23,7 @@ defmodule BurpeeTrainer.Workouts do
   alias BurpeeTrainer.Workouts.Fatigue
 
   alias BurpeeTrainer.Workouts.{
-    CoachRecommendation,
     Error,
-    HomeSelection,
     PoseCaptureRun,
     PoseTraceChunk,
     WorkoutPlan,
@@ -38,9 +35,6 @@ defmodule BurpeeTrainer.Workouts do
   # a full-length-ish bout (≤ 20 min) of at least this many burpees.
   @pace_pr_min_count 20
   @pace_pr_max_duration 1200
-  # Built-in workouts are identified by name (migrations 20261005000000, 20261010000000).
-  @fallback_name "Built-in Steady 10"
-  @starter_names %{six_count: "Starter Six-Count", navy_seal: "Starter Navy Seal"}
   # ---------------------------------------------------------------------------
   # Plans
   # ---------------------------------------------------------------------------
@@ -57,567 +51,6 @@ defmodule BurpeeTrainer.Workouts do
       )
     )
   end
-
-  @doc "Reads a verified owned slot pointer without repairing or creating it."
-  @spec current_home_selection(Scope.t(), Policy.slot()) :: HomeSelection.t() | nil
-  def current_home_selection(
-        %Scope{user: %User{} = user},
-        %{slot_key: key, slot_date: %Date{} = date, home_state: :workout_needed}
-      )
-      when is_binary(key) and key != "" do
-    with %CoachRecommendation{} = recommendation <-
-           Repo.get_by(CoachRecommendation, user_id: user.id, slot_key: key, slot_date: date),
-         {:ok, plan} <- verified_home_plan(user, recommendation.home_workout_plan_id) do
-      HomeSelection.new(recommendation, plan)
-    else
-      _ -> nil
-    end
-  end
-
-  def current_home_selection(%Scope{}, _slot), do: nil
-
-  @doc "Who chose the slot's workout: `:owner`, `:claude`, `:coach`, or nil when no one has."
-  @spec planned_by(Scope.t(), Policy.slot()) :: :owner | :claude | :coach | nil
-  def planned_by(%Scope{user: %User{id: user_id}}, %{slot_key: key, slot_date: %Date{} = date}) do
-    Repo.one(
-      from(r in CoachRecommendation,
-        where: r.user_id == ^user_id and r.slot_key == ^key and r.slot_date == ^date,
-        select: r.planned_by
-      )
-    )
-  end
-
-  @doc "Pins the first available Home workout without replacing a valid existing pin."
-  @spec ensure_home_selection(Scope.t(), Policy.slot()) ::
-          {:ok, HomeSelection.t()} | {:error, Error.t()}
-  def ensure_home_selection(%Scope{user: %User{} = user} = scope, slot) do
-    immediate_lifecycle_transaction(fn ->
-      with {:ok, r} <- ensure_recommendation(scope, Map.take(slot, [:slot_key, :slot_date])),
-           {:ok, r} <- ensure_recommendation_selection_available(scope, r.id) do
-        case verified_home_plan(user, r.home_workout_plan_id) do
-          {:ok, plan} ->
-            {:ok, HomeSelection.new(r, plan)}
-
-          {:error, _} ->
-            case previous_choice(user, slot, r) do
-              {:ok, previous, plan} ->
-                with {:ok, pinned} <- keep_previous_choice(r, previous, plan.id) do
-                  {:ok, HomeSelection.new(pinned, plan)}
-                end
-
-              :none ->
-                with {:ok, plan} <- initial_home_plan(user, slot.burpee_type, r),
-                     {:ok, pinned} <- write_home_pointer(r, plan.id) do
-                  {:ok, HomeSelection.new(pinned, plan)}
-                end
-            end
-        end
-      end
-    end)
-  end
-
-  # A day without training keeps the latest earlier choice of its week while it still fits
-  # the slot, so the next day's Home neither falls back nor plans again. A new week starts
-  # afresh: `Coach.WeekStartJob` plans it.
-  defp previous_choice(user, slot, %CoachRecommendation{home_revision: 0}) do
-    with %CoachRecommendation{planned_by: by} = previous when not is_nil(by) <-
-           Repo.one(
-             from(r in CoachRecommendation,
-               where:
-                 r.user_id == ^user.id and r.slot_date < ^slot.slot_date and
-                   r.slot_date >= ^slot.week_start,
-               order_by: [desc: r.slot_date, desc: r.id],
-               limit: 1
-             )
-           ),
-         false <- completed_since?(user.id, previous.inserted_at),
-         {:ok, %{state: :published} = plan} <-
-           verified_home_plan(user, previous.home_workout_plan_id),
-         true <-
-           plan.burpee_type == slot.burpee_type and plan.target_duration_sec == slot.duration_sec do
-      {:ok, previous, plan}
-    else
-      _ -> :none
-    end
-  end
-
-  defp previous_choice(_user, _slot, _r), do: :none
-
-  defp completed_since?(user_id, since) do
-    Repo.exists?(
-      from(session in WorkoutSession,
-        where:
-          session.user_id == ^user_id and session.state == :completed and
-            session.completed_at >= ^since
-      )
-    )
-  end
-
-  defp keep_previous_choice(r, previous, id) do
-    case r
-         |> Ecto.Changeset.change(
-           home_workout_plan_id: id,
-           home_revision: r.home_revision + 1,
-           planned_by: previous.planned_by,
-           rationale: previous.rationale
-         )
-         |> Repo.update() do
-      {:ok, changed} -> {:ok, changed}
-      {:error, _} -> {:error, Error.new(:home_selection_changed)}
-    end
-  end
-
-  @doc "Recovers a genuinely missing Home selection after an explicit published plan choice."
-  @spec recover_home_workout_selection(Scope.t(), Policy.slot(), pos_integer()) ::
-          {:ok, HomeSelection.t()} | {:error, Error.t()}
-  def recover_home_workout_selection(%Scope{user: %User{} = user} = scope, slot, plan_id) do
-    immediate_lifecycle_transaction(fn ->
-      with {:ok, current, recommendation} <- verified_recovery_slot(scope, slot),
-           :ok <- no_other_started_session(user),
-           :ok <- missing_ensurable_selection(user, current.burpee_type, recommendation),
-           {:ok, plan} <- get_library_plan(scope, plan_id),
-           :ok <- verify_stored_draft(plan),
-           {:ok, recommendation} <-
-             recovery_recommendation(scope, current, recommendation, {:plan, plan.id}),
-           {:ok, pinned} <- write_home_pointer(recommendation, plan.id, :owner) do
-        {:ok, HomeSelection.new(pinned, plan)}
-      end
-    end)
-  end
-
-  @doc "Starts an explicitly chosen recovery video with exact source/hash/token replay."
-  @spec start_recovery_home_video(Scope.t(), Policy.slot(), pos_integer(), Ecto.UUID.t()) ::
-          {:ok, WorkoutSession.t()} | {:error, Error.t()}
-  def start_recovery_home_video(%Scope{user: %User{} = user} = scope, slot, video_id, token)
-      when is_integer(video_id) and video_id > 0 do
-    immediate_lifecycle_transaction(fn ->
-      with :ok <- valid_start_token(token),
-           {:ok, current, recommendation} <- verified_recovery_slot(scope, slot),
-           {:ok, video} <- get_available_video_for_start(video_id),
-           {:ok, _snapshot, hash} <- canonical_video_snapshot(video) do
-        case existing_start(user.id, token, :video, video.id, hash) do
-          {:existing, session} ->
-            case recommendation do
-              %CoachRecommendation{selected_workout_video_id: ^video_id} -> {:ok, session}
-              _ -> {:error, Error.new(:home_selection_changed)}
-            end
-
-          :new ->
-            with :ok <- no_other_started_session(user),
-                 :ok <- missing_ensurable_selection(user, current.burpee_type, recommendation),
-                 {:ok, recommendation} <-
-                   recovery_recommendation(scope, current, recommendation, {:video, video.id}),
-                 {:ok, _changed} <- write_home_pointer(recommendation, nil, :owner) do
-              start_video(scope, video.id, token)
-            end
-
-          {:error, %Error{} = error} ->
-            {:error, error}
-        end
-      end
-    end)
-  end
-
-  def start_recovery_home_video(%Scope{}, _slot, _video_id, _token),
-    do: {:error, Error.new(:source_unavailable)}
-
-  # The current slot, re-read inside the transaction, must still lack a valid Home pointer.
-  # The immediate transaction prevents a concurrent command from replacing the winner.
-  defp verified_recovery_slot(
-         %Scope{user: %User{id: user_id}} = scope,
-         %{slot_key: key, slot_date: %Date{} = date, home_state: :workout_needed}
-       )
-       when is_binary(key) and key != "" do
-    with {:ok, current} <- Policy.required_slot(scope, lifecycle_now()),
-         true <-
-           current.slot_key == key and current.slot_date == date and
-             current.home_state == :workout_needed,
-         nil <- current_home_selection(scope, current) do
-      {:ok, current,
-       Repo.get_by(CoachRecommendation, user_id: user_id, slot_key: key, slot_date: date)}
-    else
-      _ -> {:error, Error.new(:home_selection_changed)}
-    end
-  end
-
-  defp verified_recovery_slot(_scope, _slot),
-    do: {:error, Error.new(:invalid_recommendation_selection)}
-
-  # Do not broaden normal first-use authorization or recover a slot which the loader
-  # could already pin.
-  defp missing_ensurable_selection(user, burpee_type, recommendation) do
-    # ensure_home_selection first requires the real fallback-backed slot row even
-    # when a recommendation already exists. Absence of that fallback is genuine
-    # choose eligibility; do not mistake an unpinned selected source for a winner.
-    result =
-      with {:ok, _fallback} <- built_in_fallback() do
-        case recommendation do
-          nil -> verified_home_fallback(user, burpee_type)
-          %CoachRecommendation{} = r -> initial_home_plan(user, burpee_type, r)
-        end
-      end
-
-    case result do
-      {:ok, _plan} -> {:error, Error.new(:home_selection_changed)}
-      {:error, %Error{}} -> :ok
-    end
-  end
-
-  # Recovery has no fallback dependency: the real validated explicit source backs the
-  # slot row. Reuse the exact selection changeset, unique slot constraint and pin writer.
-  defp recovery_recommendation(%Scope{user: %User{id: user_id}}, slot, recommendation, source) do
-    attrs =
-      case source do
-        {:plan, id} -> %{selected_workout_plan_id: id, selected_workout_video_id: nil}
-        {:video, id} -> %{selected_workout_plan_id: nil, selected_workout_video_id: id}
-      end
-
-    result =
-      case recommendation do
-        nil ->
-          %CoachRecommendation{user_id: user_id}
-          |> CoachRecommendation.changeset(
-            Map.merge(attrs, Map.take(slot, [:slot_key, :slot_date]))
-          )
-          |> Repo.insert()
-
-        %CoachRecommendation{} = r ->
-          r |> CoachRecommendation.selection_changeset(attrs) |> Repo.update()
-      end
-
-    case result do
-      {:ok, r} -> {:ok, r}
-      {:error, _changeset} -> {:error, Error.new(:home_selection_changed)}
-    end
-  end
-
-  @doc "Changes the Home pointer only if the reviewed selection is still current."
-  @spec select_home_workout(Scope.t(), HomeSelection.t(), pos_integer()) ::
-          {:ok, HomeSelection.t()} | {:error, Error.t()}
-  def select_home_workout(%Scope{user: %User{} = user}, %HomeSelection{} = expected, id) do
-    immediate_lifecycle_transaction(fn ->
-      with {:ok, r} <- home_recommendation(user, expected),
-           {:ok, plan} <- get_library_plan(Scope.for_user(user), id),
-           :ok <- verify_stored_draft(plan),
-           {:ok, changed} <- write_home_pointer(r, plan.id, :owner) do
-        {:ok, HomeSelection.new(changed, plan)}
-      end
-    end)
-  end
-
-  @doc """
-  Select a planner workout and rationale under the existing Home CAS.
-
-  A `{:proposal, definition, approval_key}` is published in the same transaction, so a
-  proposal is persisted only when its selection lands.
-  """
-  @spec select_planned_workout(
-          Scope.t(),
-          HomeSelection.t(),
-          {:plan, pos_integer()} | {:proposal, map(), String.t()},
-          String.t(),
-          :coach | :claude
-        ) :: {:ok, HomeSelection.t()} | {:error, Error.t()}
-  def select_planned_workout(
-        %Scope{user: %User{} = user},
-        %HomeSelection{} = expected,
-        target,
-        rationale,
-        planned_by \\ :coach
-      )
-      when is_binary(rationale) and byte_size(rationale) <= 2400 and
-             planned_by in [:coach, :claude] do
-    immediate_lifecycle_transaction(fn ->
-      with {:ok, r} <- home_recommendation(user, expected),
-           :ok <- replaceable_by(r, planned_by),
-           {:ok, plan} <- planned_plan(user, r, target),
-           :ok <- verify_stored_draft(plan),
-           {:ok, changed} <- write_home_pointer(r, plan.id, planned_by),
-           {:ok, changed} <-
-             changed |> Ecto.Changeset.change(rationale: rationale) |> Repo.update() do
-        {:ok, HomeSelection.new(changed, plan)}
-      end
-    end)
-  end
-
-  # The in-app planner never replaces a choice the owner or Claude made.
-  defp replaceable_by(%{planned_by: by}, :coach) when by in [:owner, :claude],
-    do: {:error, Error.new(:home_selection_changed)}
-
-  defp replaceable_by(_r, _planned_by), do: :ok
-
-  defp planned_plan(user, _r, {:plan, id}), do: get_library_plan(Scope.for_user(user), id)
-
-  defp planned_plan(user, _r, {:proposal, definition, approval_key}),
-    do: approved_workout(user, definition, "Planner", approval_key)
-
-  @doc "Atomically finalizes and starts the reviewed Home selection."
-  @spec start_home_workout(Scope.t(), HomeSelection.t(), Ecto.UUID.t()) ::
-          {:ok, WorkoutSession.t()} | {:error, Error.t()}
-  def start_home_workout(%Scope{user: %User{} = user} = scope, %HomeSelection{} = expected, token) do
-    immediate_lifecycle_transaction(fn ->
-      with :ok <- valid_start_token(token),
-           {:ok, _r} <- home_recommendation(user, expected),
-           :new <-
-             existing_start(user.id, token, :plan, expected.plan.id, expected.plan.content_hash),
-           :ok <- no_other_started_session(user),
-           {:ok, plan} <- verify_home_selection(scope, expected),
-           {:ok, published} <- finalize_home_plan(user, plan),
-           {:ok, session} <- start_plan(scope, published.id, token) do
-        finalized = if plan.state == :draft, do: published, else: nil
-        {:ok, {session, finalized}}
-      else
-        {:existing, session} -> {:ok, {session, nil}}
-        {:error, %Error{} = error} -> {:error, error}
-      end
-    end)
-    |> case do
-      {:ok, {value, _finalized}} -> {:ok, value}
-      {:error, _} = error -> error
-    end
-  end
-
-  @spec start_home_video(Scope.t(), HomeSelection.t(), pos_integer(), Ecto.UUID.t()) ::
-          {:ok, WorkoutSession.t()} | {:error, Error.t()}
-  def start_home_video(
-        %Scope{user: %User{} = user} = scope,
-        %HomeSelection{} = expected,
-        video_id,
-        token
-      ) do
-    immediate_lifecycle_transaction(fn ->
-      with :ok <- valid_start_token(token),
-           {:ok, _r} <- home_recommendation(user, expected),
-           {:ok, video} <- get_available_video_for_start(video_id),
-           {:ok, _snapshot, hash} <- canonical_video_snapshot(video),
-           :new <- existing_start(user.id, token, :video, video.id, hash),
-           :ok <- no_other_started_session(user) do
-        start_video(scope, video.id, token)
-      else
-        {:existing, session} -> {:ok, session}
-        {:error, %Error{} = error} -> {:error, error}
-      end
-    end)
-  end
-
-  defp finalize_home_plan(_user, %{state: :published} = plan), do: {:ok, plan}
-  defp finalize_home_plan(user, %{state: :draft} = plan), do: publish_draft(user, plan.id)
-
-  defp valid_start_token(token) do
-    case Ecto.UUID.cast(token) do
-      {:ok, ^token} -> :ok
-      _ -> {:error, Error.new(:invalid_start_token)}
-    end
-  end
-
-  defp no_other_started_session(user) do
-    if current_started_session(Scope.for_user(user)),
-      do: {:error, Error.new(:session_in_progress)},
-      else: :ok
-  end
-
-  defp existing_start(user_id, token, kind, id, hash) do
-    case Repo.get_by(WorkoutSession, user_id: user_id, client_session_id: token) do
-      nil ->
-        :new
-
-      session ->
-        source_id =
-          if session.source_kind == :plan,
-            do: session.plan_id,
-            else: session.workout_video_id
-
-        if session.source_kind == kind and source_id == id and session.content_hash == hash,
-          do: {:existing, session},
-          else: {:error, Error.new(:start_token_source_mismatch)}
-    end
-  end
-
-  @doc "Returns the exact current Home plan, rejecting stale identity or draft content."
-  @spec verify_home_selection(Scope.t(), HomeSelection.t()) ::
-          {:ok, WorkoutPlan.t()} | {:error, Error.t()}
-  def verify_home_selection(%Scope{user: %User{} = user}, %HomeSelection{} = expected) do
-    with {:ok, _r} <- home_recommendation(user, expected),
-         {:ok, plan} <- home_plan(user, expected.plan.id),
-         :ok <- compare_expected_draft_revision(plan, %{expected_revision: expected.plan}),
-         :ok <- verify_stored_draft(plan) do
-      {:ok, plan}
-    end
-  end
-
-  def verify_plan_content(%WorkoutPlan{} = plan), do: verify_stored_draft(plan)
-
-  @spec design_source(Scope.t(), pos_integer()) ::
-          {:ok, WorkoutPlan.t()} | {:error, Error.t()}
-  def design_source(%Scope{user: %User{} = user}, id), do: home_plan(user, id)
-
-  defp home_recommendation(user, expected) do
-    with %CoachRecommendation{} = r <-
-           Repo.get_by(CoachRecommendation, id: expected.recommendation_id, user_id: user.id),
-         {:ok, slot} <- Policy.required_slot(Scope.for_user(user), DateTime.utc_now(:second)),
-         true <- r.slot_key == slot.slot_key and slot.home_state == :workout_needed,
-         true <-
-           r.home_workout_plan_id == expected.plan.id and
-             r.home_revision == expected.home_revision do
-      {:ok, r}
-    else
-      _ -> {:error, Error.new(:home_selection_changed)}
-    end
-  end
-
-  defp home_plan(user, id) when is_integer(id) and id > 0 do
-    case get_draft(Scope.for_user(user), id) do
-      {:ok, plan} -> {:ok, plan}
-      {:error, _} -> get_library_plan(Scope.for_user(user), id)
-    end
-  end
-
-  defp home_plan(_user, _id), do: {:error, Error.new(:source_unavailable)}
-
-  # Presentation validation is separate from Start's revision-first CAS checks.
-  defp verified_home_plan(user, id) do
-    with {:ok, plan} <- home_plan(user, id),
-         :ok <- verify_stored_draft(plan) do
-      {:ok, plan}
-    end
-  end
-
-  defp verified_home_fallback(_user, burpee_type) do
-    # Prefer a full session of the requested type. The legacy short workout remains
-    # available only if the starter was removed, so catalog recovery can still work.
-    fallback =
-      case built_in(Map.fetch!(@starter_names, burpee_type)) do
-        {:error, %Error{code: :source_unavailable}} -> built_in_fallback()
-        result -> result
-      end
-
-    with {:ok, plan} <- fallback,
-         :ok <- verify_stored_draft(plan) do
-      {:ok, plan}
-    end
-  end
-
-  @doc "Whether the owner has completed at least one session."
-  @spec completed_session?(Scope.t()) :: boolean()
-  def completed_session?(%Scope{user: %User{id: user_id}}) do
-    Repo.exists?(
-      from(session in WorkoutSession,
-        where: session.user_id == ^user_id and session.state == :completed
-      )
-    )
-  end
-
-  defp initial_home_plan(user, burpee_type, %{home_revision: 0} = r) do
-    # The fallback is the recommendation's required placeholder, not a choice.
-    case verified_home_plan(user, r.selected_workout_plan_id) do
-      {:ok, %{origin: :built_in, name: @fallback_name}} ->
-        verified_home_fallback(user, burpee_type)
-
-      {:ok, %{state: :published} = plan} ->
-        {:ok, plan}
-
-      _ ->
-        verified_home_fallback(user, burpee_type)
-    end
-  end
-
-  # A removed/invalid prior pin must not promote a late unrelated candidate.
-  defp initial_home_plan(user, burpee_type, _r), do: verified_home_fallback(user, burpee_type)
-
-  # `planned_by` is who chose: the owner, Claude, the in-app planner, or nil for an
-  # automatic pick, which the planner may replace.
-  defp write_home_pointer(r, id, planned_by \\ nil) do
-    case r
-         |> Ecto.Changeset.change(
-           home_workout_plan_id: id,
-           home_revision: r.home_revision + 1,
-           planned_by: planned_by,
-           rationale: nil
-         )
-         |> Repo.update() do
-      {:ok, changed} -> {:ok, changed}
-      {:error, _} -> {:error, Error.new(:home_selection_changed)}
-    end
-  end
-
-  @doc "Ensures one fallback-backed recommendation for a deterministic user slot."
-  @spec ensure_recommendation(Scope.t(), map()) ::
-          {:ok, CoachRecommendation.t()} | {:error, Error.t()}
-  def ensure_recommendation(%Scope{user: %User{id: user_id}}, attrs) when is_map(attrs) do
-    immediate_lifecycle_transaction(fn ->
-      with slot_key when is_binary(slot_key) and slot_key != "" <-
-             Map.get(attrs, :slot_key) || Map.get(attrs, "slot_key"),
-           %Date{} = slot_date <- Map.get(attrs, :slot_date) || Map.get(attrs, "slot_date"),
-           {:ok, fallback} <- built_in_fallback() do
-        rationale = Map.get(attrs, :rationale) || Map.get(attrs, "rationale")
-
-        %CoachRecommendation{user_id: user_id}
-        |> CoachRecommendation.changeset(%{
-          slot_key: slot_key,
-          slot_date: slot_date,
-          rationale: rationale,
-          selected_workout_plan_id: fallback.id,
-          selected_workout_video_id: nil
-        })
-        |> Repo.insert(
-          on_conflict: :nothing,
-          conflict_target: [:user_id, :slot_key]
-        )
-
-        case Repo.get_by(CoachRecommendation, user_id: user_id, slot_key: slot_key) do
-          %CoachRecommendation{} = recommendation -> {:ok, recommendation}
-          nil -> {:error, Error.new(:invalid_recommendation_selection)}
-        end
-      else
-        {:error, %Error{} = error} -> {:error, error}
-        _invalid -> {:error, Error.new(:invalid_recommendation_selection)}
-      end
-    end)
-  end
-
-  def ensure_recommendation(%Scope{}, _attrs),
-    do: {:error, Error.new(:invalid_recommendation_selection)}
-
-  @doc "Keeps a recommendation startable by selecting the built-in fallback when its source disappears."
-  @spec ensure_recommendation_selection_available(Scope.t(), pos_integer()) ::
-          {:ok, CoachRecommendation.t()} | {:error, Error.t()}
-  def ensure_recommendation_selection_available(
-        %Scope{user: %User{id: user_id} = user},
-        recommendation_id
-      )
-      when is_integer(recommendation_id) and recommendation_id > 0 do
-    immediate_lifecycle_transaction(fn ->
-      case Repo.get_by(CoachRecommendation, id: recommendation_id, user_id: user_id) do
-        %CoachRecommendation{} = recommendation ->
-          if recommendation_selection_available?(user, recommendation) do
-            {:ok, recommendation}
-          else
-            with {:ok, fallback} <- built_in_fallback(),
-                 {:ok, available} <-
-                   recommendation
-                   |> CoachRecommendation.selection_changeset(%{
-                     selected_workout_plan_id: fallback.id,
-                     selected_workout_video_id: nil
-                   })
-                   |> Repo.update() do
-              {:ok, available}
-            else
-              {:error, %Error{} = error} ->
-                {:error, error}
-
-              {:error, %Ecto.Changeset{}} ->
-                {:error, Error.new(:invalid_recommendation_selection)}
-            end
-          end
-
-        nil ->
-          {:error, Error.new(:invalid_recommendation_selection)}
-      end
-    end)
-  end
-
-  def ensure_recommendation_selection_available(%Scope{}, _recommendation_id),
-    do: {:error, Error.new(:invalid_recommendation_selection)}
 
   @spec get_library_plan(Scope.t(), pos_integer()) ::
           {:ok, WorkoutPlan.t()} | {:error, Error.t()}
@@ -676,25 +109,6 @@ defmodule BurpeeTrainer.Workouts do
   def archive_plan(%Scope{}, plan_id),
     do: {:error, Error.new(:source_unavailable, %{plan_id: plan_id})}
 
-  @draft_revision_fields [
-    :id,
-    :user_id,
-    :name,
-    :origin,
-    :state,
-    :request_text,
-    :definition_json,
-    :program_json,
-    :content_hash,
-    :burpee_type,
-    :target_reps,
-    :target_duration_sec,
-    :published_at,
-    :archived_at,
-    :inserted_at,
-    :updated_at
-  ]
-
   defp canonical_draft_content(attrs) do
     with {:ok, definition_attrs} <- draft_definition(attrs),
          {:ok, definition} <- WorkoutDefinition.new(definition_attrs),
@@ -718,23 +132,6 @@ defmodule BurpeeTrainer.Workouts do
 
   defp draft_definition(_attrs),
     do: {:error, Error.new(:invalid_workout_definition, %{field: :definition})}
-
-  defp compare_expected_draft_revision(draft, attrs) do
-    case Map.fetch(attrs, :expected_revision) do
-      :error ->
-        :ok
-
-      {:ok, %WorkoutPlan{} = expected} ->
-        if Map.take(draft, @draft_revision_fields) == Map.take(expected, @draft_revision_fields) do
-          :ok
-        else
-          {:error, Error.new(:draft_stale)}
-        end
-
-      {:ok, _invalid} ->
-        {:error, Error.new(:draft_stale)}
-    end
-  end
 
   defp normalize_plan_write({:ok, %WorkoutPlan{} = plan}), do: {:ok, plan}
 
@@ -792,27 +189,11 @@ defmodule BurpeeTrainer.Workouts do
   end
 
   defp archive_owned_plan(%User{id: user_id}, plan_id) do
-    with {:ok, plan} <- published_plan_for_archive(user_id, plan_id),
-         {:ok, fallback} <- built_in_fallback(),
-         {:ok, archived} <-
-           plan
-           |> WorkoutPlan.archive_changeset(lifecycle_now())
-           |> Repo.update()
-           |> normalize_plan_write() do
-      now = lifecycle_now()
-
-      Repo.update_all(
-        from(recommendation in CoachRecommendation,
-          where: recommendation.selected_workout_plan_id == ^plan.id
-        ),
-        set: [
-          selected_workout_plan_id: fallback.id,
-          selected_workout_video_id: nil,
-          updated_at: now
-        ]
-      )
-
-      {:ok, archived}
+    with {:ok, plan} <- published_plan_for_archive(user_id, plan_id) do
+      plan
+      |> WorkoutPlan.archive_changeset(lifecycle_now())
+      |> Repo.update()
+      |> normalize_plan_write()
     end
   end
 
@@ -832,62 +213,13 @@ defmodule BurpeeTrainer.Workouts do
     end
   end
 
-  defp current_recommendation_selection(%CoachRecommendation{
-         selected_workout_plan_id: plan_id,
-         selected_workout_video_id: nil
-       })
-       when is_integer(plan_id) and plan_id > 0,
-       do: {:plan, plan_id}
-
-  defp current_recommendation_selection(%CoachRecommendation{
-         selected_workout_plan_id: nil,
-         selected_workout_video_id: video_id
-       })
-       when is_integer(video_id) and video_id > 0,
-       do: {:video, video_id}
-
-  defp current_recommendation_selection(_invalid), do: :invalid
-
-  defp recommendation_selection_available?(
-         %User{} = user,
-         %CoachRecommendation{} = recommendation
-       ) do
-    case current_recommendation_selection(recommendation) do
-      {:plan, plan_id} ->
-        match?({:ok, %WorkoutPlan{}}, get_library_plan(Scope.for_user(user), plan_id))
-
-      {:video, _video_id} ->
-        false
-
-      :invalid ->
-        false
-    end
-  end
-
-  defp built_in_fallback, do: built_in(@fallback_name)
-
-  defp built_in(name) do
-    case Repo.one(
-           from(plan in WorkoutPlan,
-             where:
-               is_nil(plan.user_id) and plan.origin == :built_in and plan.state == :published and
-                 plan.name == ^name
-           )
-         ) do
-      %WorkoutPlan{} = built_in -> {:ok, built_in}
-      nil -> {:error, Error.new(:source_unavailable, %{source: :built_in_fallback})}
-    end
-  end
-
   defp immediate_lifecycle_transaction(fun) when is_function(fun, 0) do
     case Repo.immediate_transaction(fn ->
            case fun.() do
              {:ok, value} -> value
-             :ok -> :ok
              {:error, %Error{} = error} -> Repo.rollback(error)
            end
          end) do
-      {:ok, :ok} -> :ok
       {:ok, value} -> {:ok, value}
       {:error, %Error{} = error} -> {:error, error}
     end
@@ -1233,6 +565,30 @@ defmodule BurpeeTrainer.Workouts do
     })
   end
 
+  defp valid_start_token(token) do
+    case Ecto.UUID.cast(token) do
+      {:ok, ^token} -> :ok
+      _ -> {:error, Error.new(:invalid_start_token)}
+    end
+  end
+
+  defp existing_start(user_id, token, kind, id, hash) do
+    case Repo.get_by(WorkoutSession, user_id: user_id, client_session_id: token) do
+      nil ->
+        :new
+
+      session ->
+        source_id =
+          if session.source_kind == :plan,
+            do: session.plan_id,
+            else: session.workout_video_id
+
+        if session.source_kind == kind and source_id == id and session.content_hash == hash,
+          do: {:existing, session},
+          else: {:error, Error.new(:start_token_source_mismatch)}
+    end
+  end
+
   defp start_session(user_id, client_session_id, source) when is_function(source, 0) do
     Repo.immediate_transaction(fn ->
       with :ok <- valid_start_token(client_session_id),
@@ -1360,6 +716,7 @@ defmodule BurpeeTrainer.Workouts do
 
           completed = persist_completed_session(user, changeset, &Repo.update/1)
           complete_uploaded_pose_run(completed)
+          BurpeeTrainer.Queue.complete_for_session(completed.id)
           completed
 
         nil ->
@@ -1804,6 +1161,8 @@ defmodule BurpeeTrainer.Workouts do
             where: run.user_id == ^user_id and run.workout_session_id == ^session.id
           )
         )
+
+        BurpeeTrainer.Queue.release_for_session(session.id)
 
         case Repo.delete(session) do
           {:ok, deleted} -> deleted
@@ -2400,8 +1759,8 @@ defmodule BurpeeTrainer.Workouts do
 
   @doc """
   Publishes `definition` in place of an owned published plan, in one transaction: the new
-  plan is published, every Home selection of the old one moves to it (with a new Home
-  revision, so a stale screen cannot start the old one), and the old one is archived.
+  plan is published, every planned queue item of the old one moves to it, and the old one
+  is archived.
   Sessions keep their own snapshot. Built-in plans are never replaced.
   """
   @spec replace_plan(Scope.t(), pos_integer(), map(), String.t()) ::
@@ -2411,17 +1770,7 @@ defmodule BurpeeTrainer.Workouts do
     immediate_lifecycle_transaction(fn ->
       with {:ok, old} <- published_plan_for_archive(user_id, plan_id),
            {:ok, new} <- approved_workout(user, definition, text, Ecto.UUID.generate()) do
-        now = lifecycle_now()
-        owned = from(r in CoachRecommendation, where: r.user_id == ^user_id)
-
-        Repo.update_all(where(owned, [r], r.home_workout_plan_id == ^old.id),
-          set: [home_workout_plan_id: new.id, updated_at: now],
-          inc: [home_revision: 1]
-        )
-
-        Repo.update_all(where(owned, [r], r.selected_workout_plan_id == ^old.id),
-          set: [selected_workout_plan_id: new.id, updated_at: now]
-        )
+        BurpeeTrainer.Queue.repoint_plan(user_id, old.id, new.id)
 
         with {:ok, _archived} <- archive_owned_plan(user, old.id), do: {:ok, new}
       end

@@ -8,7 +8,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
-  alias BurpeeTrainerWeb.HomeLive
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -17,7 +16,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   end
 
   describe "arriving from a save" do
-    test "the week bar fills from where it stood and the saved session's ✓ arrives, once", %{
+    test "the week bar fills from where it stood, once", %{
       conn: conn,
       user: user
     } do
@@ -32,8 +31,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
       {:ok, view, _} = live(conn, ~p"/?#{%{saved: saved.id}}")
       assert has_element?(view, "#home-week-fill.home-week-fill-arrive[style*='--before: ']")
-      assert has_element?(view, "#home-coach-week-1 .coach-week-done-mark-new")
-      refute has_element?(view, "#home-coach-week-0 .coach-week-done-mark-new")
 
       # Once it has played, the address loses the save, so a reload is an ordinary Home.
       assert_patch(view, ~p"/", 2_500)
@@ -79,18 +76,20 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     end
   end
 
-  test "the coach speaks on Home once today is done", %{
+  test "a trained day points to the coach, and what the coach left reads on Progress", %{
     conn: conn,
     user: user
   } do
-    {:ok, view, _} = live(conn, ~p"/")
-    refute has_element?(view, "#home-coach-panel")
-
+    queue_fixture(user)
+    summary_fixture(user, "You held pace to the end.")
     free_form_session_fixture(user, %{duration_sec_actual: 1_200})
+
     {:ok, view, _} = live(conn, ~p"/")
-    # The coach sits open under the result; there is nothing to tap to reach it.
-    assert has_element?(view, "#home-done-today ~ #home-coach-panel")
-    refute has_element?(view, "#home-done-summary[aria-expanded]")
+    assert has_element?(view, "#home-done-status", "Ask Claude how it went")
+    refute has_element?(view, "#home-coach-panel, #home-action")
+
+    view |> element("#home-history-toggle") |> render_click()
+    assert has_element?(view, "#history-page #home-coach-note", "You held pace to the end.")
   end
 
   test "empty History opens from weekly progress without showing a dashboard", %{conn: conn} do
@@ -122,7 +121,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation_fixture(user)
+    queue_fixture(user)
     {:ok, view, _html} = live(conn, ~p"/")
 
     for {id, choice, label, icon} <- [
@@ -148,7 +147,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation_fixture(user)
+    queue_fixture(user)
 
     conn =
       conn
@@ -181,7 +180,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation_fixture(user)
+    queue_fixture(user)
     {:ok, view, _} = live(conn, ~p"/")
     view |> element("#home-summary") |> render_click()
     assert has_element?(view, "#home-alternatives-panel[hidden] #home-alternatives-toolbar")
@@ -214,7 +213,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation_fixture(user)
+    queue_fixture(user)
     easy = plan_fixture(user, %{name: "Easy ten", target_reps: 10})
     {:ok, view, _} = live(conn, ~p"/")
     view |> element("#home-summary") |> render_click()
@@ -244,8 +243,8 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation = recommendation_fixture(user)
-    plan = Repo.get!(BurpeeTrainer.Workouts.WorkoutPlan, recommendation.selected_workout_plan_id)
+    recommendation = queue_fixture(user)
+    plan = Repo.get!(BurpeeTrainer.Workouts.WorkoutPlan, elem(recommendation.workout, 1))
     video = video_fixture(%{duration_sec: 1200, burpee_count: 60})
     unknown = video_fixture()
     {:ok, view, _} = live(conn, ~p"/")
@@ -284,7 +283,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation_fixture(user)
+    queue_fixture(user)
     {:ok, view, _} = live(conn, ~p"/")
     render_click(view, "open_chooser", %{})
     doc = render(view) |> LazyHTML.from_fragment()
@@ -303,7 +302,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation_fixture(user)
+    queue_fixture(user)
     {:ok, view, _html} = live(conn, ~p"/")
 
     [client_session_id] =
@@ -438,7 +437,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
   test "Home priority renders done today before week complete", %{conn: conn, user: user} do
     complete_history(user, DateTime.utc_now(:second), 4_800)
-    _recommendation = recommendation_fixture(user)
+    _recommendation = queue_fixture(user)
 
     {:ok, view, _html} = live(conn, ~p"/")
     assert has_element?(view, "#home-done-today")
@@ -447,12 +446,12 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   end
 
   test "Resume uses the exact started session without creating another", %{conn: conn, user: user} do
-    recommendation = recommendation_fixture(user)
+    recommendation = queue_fixture(user)
 
     assert {:ok, started} =
              Workouts.start_plan(
                Scope.for_user(user),
-               recommendation.selected_workout_plan_id,
+               elem(recommendation.workout, 1),
                Ecto.UUID.generate()
              )
 
@@ -483,12 +482,12 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation = recommendation_fixture(user)
+    recommendation = queue_fixture(user)
 
     {:ok, started} =
       Workouts.start_plan(
         Scope.for_user(user),
-        recommendation.selected_workout_plan_id,
+        elem(recommendation.workout, 1),
         Ecto.UUID.generate()
       )
 
@@ -510,7 +509,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   end
 
   test "expansion preserves DOM for both transition directions", %{conn: conn, user: user} do
-    recommendation_fixture(user)
+    queue_fixture(user)
     {:ok, view, _} = live(conn, ~p"/")
     assert has_element?(view, "#home-expansion[data-open='false']")
     assert has_element?(view, "#home-expansion-content[inert][aria-hidden='true']")
@@ -555,7 +554,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert [["focus", %{"to" => "#home-history-heading"}]] = Jason.decode!(commands)
     assert has_element?(view, "#history-page[phx-window-keydown=close_history][phx-key=Escape]")
     assert has_element?(view, "#home-history-close[phx-click=close_history]")
-    refute has_element?(view, "#home-state-content, #home-coach-panel")
+    refute has_element?(view, "#home-state-content")
     view = home_route(conn, view)
     refute has_element?(view, "#home-history")
     assert has_element?(view, "#home-state-content:not([hidden]):not([inert])")
@@ -668,12 +667,12 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    recommendation = recommendation_fixture(user)
+    recommendation = queue_fixture(user)
 
     {:ok, started} =
       Workouts.start_plan(
         Scope.for_user(user),
-        recommendation.selected_workout_plan_id,
+        elem(recommendation.workout, 1),
         Ecto.UUID.generate()
       )
 
@@ -697,11 +696,10 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     conn: conn,
     user: user
   } do
-    {:ok, shown} = Workouts.ensure_home_selection(Scope.for_user(user), slot!(user))
     video = video_fixture(%{duration_sec: 1200, burpee_count: 60})
 
     {:ok, started} =
-      Workouts.start_home_video(Scope.for_user(user), shown, video.id, Ecto.UUID.generate())
+      Workouts.start_video(Scope.for_user(user), video.id, Ecto.UUID.generate())
 
     complete_history(user, DateTime.utc_now(:second), 4800)
     {:ok, view, _} = live(conn, ~p"/")
@@ -722,46 +720,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert_redirect(view, ~p"/videos/#{video.id}/session/#{started.id}")
   end
 
-  test "prior-day weekly result labels exact credit separately from actual type reps", %{
-    user: user
-  } do
-    now = ~U[2026-09-09 12:00:00Z]
-    yesterday = DateTime.add(now, -86400)
-    complete_history(user, yesterday, 4701)
-
-    complete_history(user, yesterday, 100,
-      burpee_type: :navy_seal,
-      workout_type_snapshot: :navy_seal,
-      burpee_count_actual: 9
-    )
-
-    complete_history(user, yesterday, 600, tags: "warmup", burpee_count_actual: 5)
-    socket = mounted_socket(user, now)
-    html = render_home(socket)
-    assert LazyHTML.query(html, "#home-week-complete") |> Enum.count() == 1
-
-    assert LazyHTML.query(html, "#home-result-actual-seconds") |> LazyHTML.text() |> String.trim() ==
-             "1:20:01 · 34 reps"
-
-    assert LazyHTML.query(html, "#home-result-actual-seconds") |> LazyHTML.text() =~
-             "34 reps"
-
-    assert LazyHTML.query(
-             html,
-             "#home-result-sessions, #home-result-history, #home-result-six-count-reps, #home-result-navy-seal-reps"
-           )
-           |> Enum.empty?()
-
-    assert LazyHTML.query(html, "#home-action, #home-other-workouts, #home-done-today")
-           |> Enum.empty?()
-
-    assert LazyHTML.query(
-             html,
-             "#home-week-track[aria-valuenow='4800'][aria-valuetext='4801 of 4800 seconds completed']"
-           )
-           |> Enum.count() == 1
-  end
-
   defp history_route(_conn, view) do
     view |> element("#home-history-toggle") |> render_click()
     assert_patch(view, "/progress")
@@ -776,29 +734,9 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     view
   end
 
-  defp mounted_socket(user, now) do
-    socket = %Phoenix.LiveView.Socket{
-      endpoint: BurpeeTrainerWeb.Endpoint,
-      private: %{lifecycle: %Phoenix.LiveView.Lifecycle{}},
-      assigns: %{
-        __changed__: %{},
-        current_scope: BurpeeTrainer.Accounts.Scope.for_user(user),
-        current_level: :level_1a,
-        flash: %{},
-        home_now: fn -> now end
-      }
-    }
-
-    {:ok, socket} = HomeLive.mount(%{}, %{}, socket)
-    socket
-  end
-
-  defp render_home(socket),
-    do: render_component(&HomeLive.render/1, socket.assigns) |> LazyHTML.from_fragment()
-
   defp assert_workspace_unchanged(before, after_socket) do
     keys = [
-      :home_selection,
+      :home_next,
       :start_client_session_id,
       :expanded?,
       :expanded_groups,
@@ -849,24 +787,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     }
     |> struct!(attrs)
     |> Repo.insert!()
-  end
-
-  defp recommendation_fixture(user) do
-    slot = slot!(user)
-
-    {:ok, recommendation} =
-      Workouts.ensure_recommendation(Scope.for_user(user), %{
-        slot_key: slot.slot_key,
-        slot_date: slot.slot_date,
-        rationale: "A steady workout for today."
-      })
-
-    recommendation
-  end
-
-  defp slot!(user) do
-    {:ok, slot} = Policy.required_slot(Scope.for_user(user), DateTime.utc_now(:second))
-    slot
   end
 
   # Catch-up candidates need a real prior best, without crediting this week's target.

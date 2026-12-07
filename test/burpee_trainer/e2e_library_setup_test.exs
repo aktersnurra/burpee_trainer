@@ -505,10 +505,11 @@ defmodule BurpeeTrainer.E2ELibrarySetupTest do
     Repo.all(from p in WorkoutPlan, where: is_nil(p.user_id) and p.state == :published)
     |> Enum.each(fn p -> p |> WorkoutPlan.archive_changeset(now) |> Repo.update!() end)
     {:ok, facts} = Home.facts(scope, now)
-    :choose = Home.state(facts)
+    :library = Home.state(facts)
     {:ok, slot} = Policy.required_slot(scope, now)
-    {:ok, selection} = Workouts.recover_home_workout_selection(scope, slot, report.plan_id)
-    {:ok, started} = Workouts.start_home_workout(scope, selection, Ecto.UUID.generate())
+    draft = BurpeeTrainer.Queue.Draft.manual({:plan, report.plan_id}, slot.slot_date)
+    {:ok, item} = BurpeeTrainer.Queue.schedule(scope, draft)
+    {:ok, started} = BurpeeTrainer.Queue.start(scope, item.id, Ecto.UUID.generate())
     {:ok, completed} = Workouts.complete_session(scope, started.id,
       %{"burpee_count_actual" => 1, "duration_sec_actual" => 12, "note_post" => "real recovery"}, :timed)
     IO.puts("RECOVERY=" <> Jason.encode!(%{user_id: report.user_id, plan_id: report.plan_id,
@@ -580,6 +581,7 @@ defmodule BurpeeTrainer.E2ELibrarySetupTest do
             "workout_plans",
             "workout_sessions",
             "coach_recommendations",
+            "queue_items",
             "user_stats",
             "coach_notes",
             "llm_calls",

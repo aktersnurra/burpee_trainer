@@ -13,7 +13,7 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     %{conn: init_test_session(conn, %{user_id: user.id}), user: user}
   end
 
-  test "the coach's look back reads on Progress; its note is for Home", %{
+  test "the coach's look back heads Progress, above its note", %{
     conn: conn,
     user: user
   } do
@@ -33,7 +33,8 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     # Progress reads the coach's look back; the note about what's next is for Home.
     assert has_element?(view, "#history-header p#history-coach-summary", "Six-count held")
     refute has_element?(view, "#history-coach-summary", "Best so far")
-    refute has_element?(view, "#home-coach-panel")
+    # What the coach left sits on Progress too: its note about what is next.
+    assert has_element?(view, "#home-coach-panel #home-coach-note", "Best so far")
   end
 
   test "each burpee type has its own gauge, and both share one chart", %{
@@ -202,13 +203,13 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     assert has_element?(view, "#history-coach-summary", "This week's look back.")
   end
 
-  test "the coach section on a done day: this week, then Claude's note, then goals", %{
+  test "the coach section on Progress: this week, then Claude's note, then goals", %{
     conn: conn,
     user: user
   } do
     summary_fixture(user, "Two easy sessions left this week.")
     free_form_session_fixture(user, %{duration_sec_actual: 1_200})
-    {:ok, view, _} = live(conn, ~p"/")
+    {:ok, view, _} = live(conn, ~p"/progress")
     html = render(view)
 
     positions =

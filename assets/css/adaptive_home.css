@@ -522,8 +522,8 @@
 #home-week-track { background: var(--line); }
 #home-week-fill { background: var(--ink); }
 #home-ready-recommendation, .home-result { max-width: 100%; margin-inline: auto; }
-#home-ready-recommendation:has(.home-hero), #home-done-today, #home-week-complete { margin-top: clamp(65px, 12vh, 150px); }
-#home-done-today, #home-week-complete { padding-bottom: 23px; border-bottom: 1px solid var(--line); }
+#home-ready-recommendation:has(.home-hero), #home-done-today { margin-top: clamp(65px, 12vh, 150px); }
+#home-done-today { padding-bottom: 23px; border-bottom: 1px solid var(--line); }
 .home-result .home-state-heading { margin-top: 14px; font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
 .home-result-meta { margin-top: 14px; color: var(--muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .home-eyebrow { margin-bottom: 14px; color: var(--muted); font-size: var(--text-small); }
@@ -738,8 +738,8 @@
 :is(.adaptive-home) #home-inspection:has(.home-changed) { max-width: 648px; margin-inline: -4px; padding-inline: 4px; }
 
 /* A finished day reads like the workout did: centred in Home's column, at the hero's height. */
-#home-done-today, #home-week-complete { max-width: 354px; margin: clamp(65px, 12vh, 150px) auto 0; padding: 0; border: 0; text-align: center; }
-#home-done-today .home-result-meta, #home-week-complete .home-result-meta { margin-top: 12px; color: var(--muted); font-size: var(--text-body); }
+#home-done-today { max-width: 354px; margin: clamp(65px, 12vh, 150px) auto 0; padding: 0; border: 0; text-align: center; }
+#home-done-today .home-result-meta { margin-top: 12px; color: var(--muted); font-size: var(--text-body); }
 .home-result-insight { max-width: 354px; margin: 20px auto 0; color: var(--ink); font-size: var(--text-body); line-height: 1.5; text-align: center; }
 /* Progress: the coach's look back at the history as the level's caption, then each type's
    best in 20 minutes side by side. */
@@ -786,9 +786,9 @@ a.history-look-back:focus-visible { outline: 2px solid var(--focus); outline-off
 .progress-gauge-type.progress-key-six-count::before { border-color: var(--six); }
 .progress-gauge .progress-course-caption { margin-top: 12px; }
 /* With the coach open under it, the result sits higher. */
-#home-done-today[data-expanded="true"], #home-week-complete[data-expanded="true"] { margin-top: 56px; }
-#home-done-today .home-summary, #home-week-complete .home-summary { width: 100%; margin: 0; padding: 0; text-align: center; }
-#home-done-today .home-workout-name, #home-week-complete .home-workout-name { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
+#home-done-today[data-expanded="true"] { margin-top: 56px; }
+#home-done-today .home-summary { width: 100%; margin: 0; padding: 0; text-align: center; }
+#home-done-today .home-workout-name { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
 /* Actions are icons: a 44px target, the icon centred, the label for screen readers. */
 .adaptive-home .home-icon-action { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 0; }
 .adaptive-home .home-primary-action.home-icon-action { width: var(--pill-h); }

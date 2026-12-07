@@ -177,6 +177,35 @@ defmodule BurpeeTrainer.Fixtures do
   end
 
   @doc """
+  Queue a workout for the user's today, as a coach does. Without a plan it is the built-in
+  six-count starter, so Home has a workout to show.
+  """
+  def queue_fixture(user, plan \\ nil, opts \\ []) do
+    scope = BurpeeTrainer.Accounts.Scope.for_user(user)
+
+    plan =
+      plan ||
+        Enum.find(BurpeeTrainer.Workouts.list_library(scope), &(&1.name == "Starter Six-Count"))
+
+    date =
+      Keyword.get_lazy(opts, :date, fn ->
+        {:ok, context} = BurpeeTrainer.UserTime.context(user, DateTime.utc_now(:second))
+        context.date
+      end)
+
+    {:ok, draft} =
+      BurpeeTrainer.Queue.Draft.coach(
+        {:plan, plan.id},
+        date,
+        "Claude",
+        Keyword.get(opts, :reason, "A steady workout for today.")
+      )
+
+    {:ok, item} = BurpeeTrainer.Queue.schedule(scope, draft)
+    item
+  end
+
+  @doc """
   Build a video. No user scoping — videos are global.
   """
   def video_fixture(attrs \\ %{}) do

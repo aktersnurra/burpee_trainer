@@ -65,15 +65,20 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_empty?, :boolean, required: true)
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
-  attr(:home_selection, :any, required: true)
+  attr(:home_next, :any, required: true, doc: "the `Home.Next` shown")
+  attr(:today, Date, required: true)
 
-  # Today's workout. Swipe right to swap it (the drawer's button does the same).
+  # The next workout in the queue. Swipe right to pick another (the drawer's button does the same).
   def workspace(assigns) do
+    assigns = assign(assigns, shape: shape(assigns.home_next.workout))
+
     ~H"""
     <section id="home-ready-recommendation" data-expanded={to_string(@expanded?)}>
       <div id="home-workout-area">
         <div id="home-workout-hero">
-          <p class="home-eyebrow">Today’s workout</p>
+          <p id="home-next-day" class="home-eyebrow">
+            {day_label(@home_next.item.scheduled_on, @today)}
+          </p>
           <div class="home-hero">
             <div class="home-hero-main">
               <h1>
@@ -85,27 +90,37 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
                   aria-expanded={to_string(@expanded?)}
                   aria-controls="home-expansion-content"
                 >
-                  <span class="home-workout-name">{@home_selection.plan.name}</span>
+                  <span class="home-workout-name">{@home_next.workout.name}</span>
                 </button>
               </h1>
             </div>
             <span class="home-workout-totals">
-              {duration_label(@home_selection.plan.target_duration_sec)} · {@home_selection.plan.target_reps} reps
+              {totals(@home_next.workout)}
             </span>
           </div>
-          <p :if={shape(@home_selection.plan)} id="home-shape" class="home-shape">
-            {shape(@home_selection.plan)}
-          </p>
+          <p :if={@shape} id="home-shape" class="home-shape">{@shape}</p>
+          <%!-- Who queued it and why; a workout picked by hand has neither. --%>
           <p
-            :if={@home_selection.rationale}
-            id="home-planner-rationale"
+            :if={@home_next.item.reason}
+            id="home-queue-reason"
             class="home-coach-summary-text"
           >
-            {@home_selection.rationale}
+            <span id="home-queue-agent">{agent(@home_next.item.source)}</span>
+            · {@home_next.item.reason}
           </p>
           <div class="home-workout-actions" data-expanded="true">
             <.start_choice choice="camera" pressed={@start_choices["camera"]} />
             <.start_choice choice="warmup" pressed={@start_choices["warmup"]} />
+            <button
+              id="home-undo"
+              type="button"
+              phx-click="undo_item"
+              aria-label="Undo: take this workout off the queue"
+              title="Undo"
+              class="home-text-action home-icon-action"
+            >
+              <.icon name="hero-arrow-uturn-left" class="size-5" />
+            </button>
             <button
               id="home-action"
               data-primary-action="start"
@@ -129,11 +144,9 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           >
             <.inspection rows={@inspection_rows} expanded={@expanded_groups} />
             <.corner :if={not @chooser_open?} />
-            <div id={"home-editor-#{@home_selection.home_revision}"}>
-              <p id="home-adjustment-error" role="status" class="home-local-message">
-                {@local_error}
-              </p>
-            </div>
+            <p id="home-adjustment-error" role="status" class="home-local-message">
+              {@local_error}
+            </p>
           </section>
         </div>
         <.chooser
@@ -146,7 +159,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           alternatives_empty?={@alternatives_empty?}
           alternatives_filtered_out?={@alternatives_filtered_out?}
           alternatives={@alternatives}
-          home_selection={@home_selection}
+          current_plan_id={current_plan_id(@home_next.workout)}
         />
       </div>
     </section>
@@ -183,7 +196,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_empty?, :boolean, required: true)
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
-  attr(:home_selection, :any, required: true)
+  attr(:current_plan_id, :any, default: nil, doc: "the plan Home shows, marked in the list")
 
   def chooser(assigns) do
     ~H"""
@@ -312,10 +325,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
             :for={{id, item} <- @alternatives}
             id={id}
             item={item}
-            current?={
-              not is_nil(@home_selection) and item.kind == :plan and
-                item.source_id == @home_selection.plan.id
-            }
+            current?={item.kind == :plan and item.source_id == @current_plan_id}
           />
         </div>
       </.focus_wrap>
@@ -344,12 +354,12 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_empty?, :boolean, required: true)
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
-  attr(:home_selection, :any, required: true)
 
+  # Nothing is planned: Home is the library.
   def choose(assigns) do
     ~H"""
     <section id="home-ready-recommendation" class="home-result" data-expanded="true">
-      <h1 class="home-state-heading">Your workout is being prepared</h1>
+      <h1 class="home-state-heading">Nothing planned</h1>
       <p :if={@local_error} id="home-initialization-error" role="status">
         {@local_error}
       </p>
@@ -367,8 +377,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           type="button"
           phx-click={open_chooser()}
           data-primary-action="choose"
-          aria-label="Switch workout"
-          title="Switch workout"
+          aria-label="Choose a workout"
+          title="Choose a workout"
           aria-haspopup="dialog"
           aria-expanded={to_string(@chooser_open?)}
           aria-controls="home-alternatives-panel"
@@ -387,7 +397,6 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
         alternatives_empty?={@alternatives_empty?}
         alternatives_filtered_out?={@alternatives_filtered_out?}
         alternatives={@alternatives}
-        home_selection={@home_selection}
       />
     </section>
     """
@@ -646,7 +655,25 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:value, :string, required: true)
   attr(:was, :string, required: true)
 
-  defp shape(plan), do: BurpeeTrainer.Workouts.Shape.describe(plan.definition_json)
+  defp shape(%BurpeeTrainer.Workouts.WorkoutPlan{} = plan),
+    do: BurpeeTrainer.Workouts.Shape.describe(plan.definition_json)
+
+  defp shape(_video), do: nil
+
+  defp totals(%BurpeeTrainer.Workouts.WorkoutPlan{} = plan),
+    do: "#{duration_label(plan.target_duration_sec)} · #{plan.target_reps} reps"
+
+  defp totals(%{burpee_count: nil} = video), do: duration_label(video.duration_sec)
+
+  defp totals(video), do: "#{duration_label(video.duration_sec)} · #{video.burpee_count} reps"
+
+  defp current_plan_id(%BurpeeTrainer.Workouts.WorkoutPlan{id: id}), do: id
+  defp current_plan_id(_video), do: nil
+
+  defp agent({:coach, agent}), do: agent
+
+  defp day_label(date, date), do: "Today’s workout"
+  defp day_label(date, _today), do: Calendar.strftime(date, "%a %-d %b")
 
   defp shared_units(row), do: Enum.take(row.units, div(length(row.units), row.count))
 

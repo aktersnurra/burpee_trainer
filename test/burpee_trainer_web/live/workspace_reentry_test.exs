@@ -21,6 +21,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
   } do
     plan = plan_fixture(user, %{target_reps: 10})
     video = video_fixture(%{burpee_count: 10, duration_sec: 120})
+    queue_fixture(user)
     {:ok, view, _} = live(conn, ~p"/")
     view |> element("#home-summary") |> render_click()
     rows = Repo.all(WorkoutPlan)
@@ -47,7 +48,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
 
       if tab == "workouts" do
         view |> element(row) |> render_click()
-        assert :sys.get_state(view.pid).socket.assigns.home_selection.plan.id == plan.id
+        assert :sys.get_state(view.pid).socket.assigns.home_next.workout.id == plan.id
       end
     end
 
@@ -57,26 +58,22 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert_redirect(view, ~p"/videos/#{video.id}/session/#{started.id}")
   end
 
-  test "deleting today's completion restores an existing user's immediately startable fallback",
+  test "deleting today's completion returns Home to the queued workout, startable at once",
        %{conn: conn, user: user} do
-    plan_fixture(user)
+    queued = queue_fixture(user, plan_fixture(user))
     saved = complete(user)
     {:ok, view, _} = live(conn, ~p"/")
     assert has_element?(view, "#home-done-today")
-    assert :sys.get_state(view.pid).socket.assigns.home_selection == nil
     delete_completion(view, saved)
     close_history(view)
-    selected = :sys.get_state(view.pid).socket.assigns.home_selection
-    assert selected.plan.id
-    assert {:ok, _} = Workouts.verify_home_selection(Scope.for_user(user), selected)
     assert has_element?(view, "#home-action[aria-label='Start workout']:not([disabled])")
     view |> element("#home-action") |> render_click()
     started = Workouts.current_started_session(Scope.for_user(user))
-    assert started.plan_id == selected.plan.id
+    assert {:plan, started.plan_id} == queued.workout
     assert_redirect(view, ~p"/session/#{started.id}")
   end
 
-  test "deleting the only completion restores the first-use starter", %{
+  test "deleting the only completion with nothing planned returns Home to the library", %{
     conn: conn,
     user: user
   } do
@@ -85,15 +82,14 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert has_element?(view, "#home-done-today")
     delete_completion(view, saved)
     close_history(view)
-    assert has_element?(view, "#home-action[aria-label='Start workout']:not([disabled])")
-    assert :sys.get_state(view.pid).socket.assigns.home_selection.plan.name == "Starter Six-Count"
+    assert has_element?(view, "#home-page[data-home-state=library] #home-title-action")
     assert Workouts.list_sessions(Scope.for_user(user)) == []
   end
 
   defp workspace(view) do
     :sys.get_state(view.pid).socket.assigns
     |> Map.take([
-      :home_selection,
+      :home_next,
       :active_tab,
       :expanded?,
       :chooser_open?,

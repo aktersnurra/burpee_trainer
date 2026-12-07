@@ -9,7 +9,7 @@ defmodule BurpeeTrainerWeb.Flows.OwnershipFlowTest do
   alias BurpeeTrainer.Coach.Memory
   alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
 
-  test "foreign selection, archive, memory, and session mount leave rows unchanged",
+  test "foreign queue, archive, memory, and session mount leave rows unchanged",
        %{conn: conn} do
     owner = user_fixture()
     attacker = user_fixture()
@@ -17,18 +17,27 @@ defmodule BurpeeTrainerWeb.Flows.OwnershipFlowTest do
     own = plan_fixture(attacker)
     foreign = plan_fixture(owner)
 
-    {:ok, slot} =
-      BurpeeTrainer.Coach.Policy.required_slot(
-        Scope.for_user(attacker),
-        DateTime.utc_now(:second)
-      )
-
-    {:ok, selected} = Workouts.ensure_home_selection(Scope.for_user(attacker), slot)
-    {:ok, _selected} = Workouts.select_home_workout(Scope.for_user(attacker), selected, own.id)
-    selected_before = Workouts.ensure_home_selection(Scope.for_user(attacker), slot)
+    queued = queue_fixture(attacker, own)
     {:ok, view, _} = live(init_test_session(conn, %{user_id: attacker.id}), ~p"/")
     render_click(view, "select_alternative", %{"id" => "#{foreign.id}", "kind" => "plan"})
-    assert Workouts.ensure_home_selection(Scope.for_user(attacker), slot) == selected_before
+
+    assert BurpeeTrainer.Queue.items_from(Scope.for_user(attacker), queued.scheduled_on) ==
+             [queued]
+
+    owner_item = queue_fixture(owner, foreign)
+
+    assert {:error, _} = BurpeeTrainer.Queue.undo(Scope.for_user(attacker), owner_item.id)
+
+    assert {:error, _} =
+             BurpeeTrainer.Queue.start(
+               Scope.for_user(attacker),
+               owner_item.id,
+               Ecto.UUID.generate()
+             )
+
+    assert BurpeeTrainer.Queue.planned_from(Scope.for_user(owner), owner_item.scheduled_on) ==
+             [owner_item]
+
     for _ <- 1..2, do: render_click(view, "delete_workout", %{"id" => "#{foreign.id}"})
     assert Repo.get!(WorkoutPlan, foreign.id).state == :published
 
@@ -51,23 +60,6 @@ defmodule BurpeeTrainerWeb.Flows.OwnershipFlowTest do
              )
 
     assert Repo.get!(WorkoutSession, foreign_session.id).state == :started
-  end
-
-  test "stale selection is rejected without changing the current selected tuple", _context do
-    user = user_fixture()
-    first = plan_fixture(user)
-    second = plan_fixture(user)
-    third = plan_fixture(user)
-
-    {:ok, slot} =
-      BurpeeTrainer.Coach.Policy.required_slot(Scope.for_user(user), DateTime.utc_now(:second))
-
-    {:ok, stale} = Workouts.ensure_home_selection(Scope.for_user(user), slot)
-    {:ok, current} = Workouts.select_home_workout(Scope.for_user(user), stale, first.id)
-    assert {:ok, _} = Workouts.select_home_workout(Scope.for_user(user), current, second.id)
-    before = Workouts.ensure_home_selection(Scope.for_user(user), slot)
-    assert {:error, _} = Workouts.select_home_workout(Scope.for_user(user), stale, third.id)
-    assert Workouts.ensure_home_selection(Scope.for_user(user), slot) == before
   end
 
   test "an archived replay leaves persisted rows unchanged", _context do

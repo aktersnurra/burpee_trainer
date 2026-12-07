@@ -1,14 +1,16 @@
 defmodule BurpeeTrainer.Home.State do
-  @moduledoc "Pure: facts to the one thing Home shows."
+  @moduledoc """
+  Pure: facts to the one thing Home shows. A session in progress comes first, then a day
+  already trained, then the next planned item; with nothing planned Home is the library.
+  """
 
-  alias BurpeeTrainer.Home.Facts
+  alias BurpeeTrainer.Home.{Facts, Next}
 
   @type t ::
           {:resume, map()}
-          | {:start, map()}
-          | :choose
           | {:done_today, map()}
-          | {:week_complete, map()}
+          | {:planned, Next.t()}
+          | :library
 
   @spec derive(Facts.t()) :: t()
   def derive(%Facts{started_session: %{} = session}), do: {:resume, session}
@@ -16,15 +18,12 @@ defmodule BurpeeTrainer.Home.State do
   def derive(%Facts{slot: %{home_state: :done_today}, results: results}),
     do: {:done_today, results}
 
-  def derive(%Facts{slot: %{home_state: :week_complete}, results: results}),
-    do: {:week_complete, results}
-
-  def derive(%Facts{selection: %{} = selection}), do: {:start, selection}
-  def derive(%Facts{}), do: :choose
+  def derive(%Facts{next: %Next{} = next}), do: {:planned, next}
+  def derive(%Facts{}), do: :library
 
   @spec primary_action(t()) :: :resume | :start | :choose | :insights
   def primary_action({:resume, _}), do: :resume
-  def primary_action({:start, _}), do: :start
-  def primary_action(:choose), do: :choose
-  def primary_action({state, _}) when state in [:done_today, :week_complete], do: :insights
+  def primary_action({:planned, _}), do: :start
+  def primary_action(:library), do: :choose
+  def primary_action({:done_today, _}), do: :insights
 end

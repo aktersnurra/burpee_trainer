@@ -1,10 +1,11 @@
 defmodule BurpeeTrainer.Home do
-  @moduledoc "Home's decision: load facts once, derive one state purely."
+  @moduledoc "What Home shows: load facts once, derive one state purely."
 
-  alias BurpeeTrainer.{History, Workouts}
+  alias BurpeeTrainer.{History, Queue, Repo, Workouts}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Policy
-  alias BurpeeTrainer.Home.{Facts, State}
+  alias BurpeeTrainer.Home.{Facts, Next, State}
+  alias BurpeeTrainer.Workouts.WorkoutVideo
 
   @doc "Listen for completed background work that changes Home's persisted facts."
   @spec subscribe(Scope.t()) :: :ok | {:error, term()}
@@ -18,47 +19,47 @@ defmodule BurpeeTrainer.Home do
 
   @spec facts(Scope.t(), DateTime.t()) :: {:ok, Facts.t()} | {:error, :invalid_timezone}
   def facts(%Scope{} = scope, %DateTime{} = now) do
-    with {:ok, slot} <- slot(scope, now) do
-      started_session = Workouts.current_started_session(scope)
-      selection = ensure_selection(scope, slot, started_session)
-
-      with {:ok, results} <- History.results(scope, now) do
-        {:ok,
-         %Facts{
-           slot: slot,
-           started_session: started_session,
-           selection: selection,
-           results: results
-         }}
-      else
-        {:error, _reason} -> {:error, :invalid_timezone}
-      end
+    with {:ok, slot} <- Policy.required_slot(scope, now),
+         {:ok, results} <- History.results(scope, now) do
+      {:ok,
+       %Facts{
+         slot: slot,
+         started_session: Workouts.current_started_session(scope),
+         next: next(scope, slot.slot_date),
+         results: results,
+         agent: Queue.latest_agent(scope)
+       }}
+    else
+      {:error, _reason} -> {:error, :invalid_timezone}
     end
   end
 
   @spec state(Facts.t()) :: State.t()
   defdelegate state(facts), to: State, as: :derive
 
-  defp ensure_selection(scope, %{home_state: :workout_needed} = slot, nil) do
-    case Workouts.current_home_selection(scope, slot) do
-      nil -> selection(scope, slot)
-      current -> current
+  # The first planned item whose workout can still be started; an archived one is passed over.
+  defp next(scope, today) do
+    scope
+    |> Queue.planned_from(today)
+    |> Enum.find_value(fn item ->
+      case workout(scope, item.workout) do
+        nil -> nil
+        workout -> %Next{item: item, workout: workout}
+      end
+    end)
+  end
+
+  defp workout(scope, {:plan, id}) do
+    case Workouts.get_library_plan(scope, id) do
+      {:ok, plan} -> plan
+      {:error, _} -> nil
     end
   end
 
-  defp ensure_selection(_scope, _slot, _started_session), do: nil
-
-  defp selection(scope, slot) do
-    case Workouts.ensure_home_selection(scope, slot) do
-      {:ok, selection} -> selection
-      {:error, _reason} -> nil
-    end
-  end
-
-  defp slot(scope, now) do
-    case Policy.required_slot(scope, now) do
-      {:ok, slot} -> {:ok, slot}
-      {:error, _reason} -> {:error, :invalid_timezone}
+  defp workout(_scope, {:video, id}) do
+    case Repo.get(WorkoutVideo, id) do
+      %WorkoutVideo{available: true} = video -> video
+      _ -> nil
     end
   end
 end

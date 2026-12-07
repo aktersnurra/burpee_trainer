@@ -3,19 +3,16 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
-  alias BurpeeTrainer.{Repo, Workouts}
+  alias BurpeeTrainer.{Queue, Workouts}
   alias BurpeeTrainer.Coach.Catalog
-  alias BurpeeTrainer.Workouts.CoachRecommendation
+  alias BurpeeTrainer.Queue.Draft
   alias BurpeeTrainerWeb.{HomeWorkspace, HomeLive}
 
   def handle_event("open_chooser", _, socket) do
-    if socket.assigns.home_selection || socket.assigns.home_state == :choose,
-      do:
-        {:noreply,
-         socket
-         |> assign(chooser_open?: true, delete_armed_id: nil)
-         |> refresh_alternatives()},
-      else: {:noreply, socket}
+    {:noreply,
+     socket
+     |> assign(chooser_open?: true, delete_armed_id: nil)
+     |> refresh_alternatives()}
   end
 
   def handle_event("close_chooser", _, socket),
@@ -104,51 +101,27 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  defp select_alternative(socket, kind, id) do
+  # A tap on a workout makes it today's, ahead of the coach's; a tap on a video starts it.
+  defp select_alternative(socket, kind, id) when kind in ["plan", "video"] do
     a = socket.assigns
+    workout = {if(kind == "plan", do: :plan, else: :video), id}
 
-    case kind do
-      "plan" ->
-        result =
-          cond do
-            a.home_state == :choose and is_nil(a.home_selection) ->
-              Workouts.recover_home_workout_selection(a.current_scope, a.slot, id)
+    case Queue.schedule(a.current_scope, Draft.manual(workout, a.slot.slot_date)) do
+      {:ok, _item} when kind == "plan" ->
+        {:noreply, HomeWorkspace.show_next(socket, true)}
 
-            true ->
-              Workouts.select_home_workout(a.current_scope, a.home_selection, id)
-          end
+      {:ok, item} ->
+        HomeLive.start_result(
+          socket,
+          Queue.start(a.current_scope, item.id, a.start_client_session_id)
+        )
 
-        case result do
-          {:ok, selected} -> {:noreply, HomeWorkspace.show_selection(socket, selected, true)}
-          _ -> {:noreply, assign(socket, local_error: "That workout is no longer available.")}
-        end
-
-      "video" ->
-        result =
-          cond do
-            a.home_state == :choose and is_nil(a.home_selection) ->
-              Workouts.start_recovery_home_video(
-                a.current_scope,
-                a.slot,
-                id,
-                a.start_client_session_id
-              )
-
-            true ->
-              Workouts.start_home_video(
-                a.current_scope,
-                a.home_selection,
-                id,
-                a.start_client_session_id
-              )
-          end
-
-        HomeLive.start_result(socket, result)
-
-      _ ->
-        {:noreply, socket}
+      {:error, _} ->
+        {:noreply, assign(socket, local_error: "That workout is no longer available.")}
     end
   end
+
+  defp select_alternative(socket, _kind, _id), do: {:noreply, socket}
 
   defp delete_armed_workout(%{"id" => id}, socket) do
     with {id, ""} <- Integer.parse(id),
@@ -190,7 +163,7 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
   def refresh_alternatives(%{assigns: %{slot: nil}} = socket), do: socket
 
-  def refresh_alternatives(%{assigns: %{home_selection: nil, home_state: :choose}} = socket) do
+  def refresh_alternatives(socket) do
     a = socket.assigns
     source = source(a)
 
@@ -200,67 +173,13 @@ defmodule BurpeeTrainerWeb.HomeChooser do
           source
           |> Catalog.filter(a.filters, &Catalog.plan_level/1)
           |> Catalog.order_plans([], a.slot, a.current_level)
-          |> Enum.map(&alternative_item/1)
+          |> Enum.map(&alternative_item(&1, a.current_scope.user.id))
 
         :videos ->
           source
           |> Catalog.filter(a.filters, &Catalog.video_level/1)
           |> Catalog.order_videos(a.current_level)
-          |> Enum.map(&alternative_item/1)
-      end
-
-    put_alternatives(socket, items, source != [])
-  end
-
-  def refresh_alternatives(socket) do
-    a = socket.assigns
-
-    r =
-      Repo.get_by!(CoachRecommendation,
-        id: a.home_selection.recommendation_id,
-        user_id: a.current_scope.user.id
-      )
-
-    source = source(a)
-
-    items =
-      case a.active_tab do
-        :workouts ->
-          plans =
-            Catalog.order_plans(
-              Catalog.filter(source, a.filters, &Catalog.plan_level/1),
-              Map.get(r.ranked_plan_ids, "ids", []),
-              a.slot,
-              a.current_level
-            )
-
-          Enum.map(
-            plans,
-            &%{
-              id: "plan-#{&1.id}",
-              source_id: &1.id,
-              kind: :plan,
-              name: &1.name,
-              owned?: &1.user_id == a.current_scope.user.id and &1.state == :published,
-              duration_sec: &1.target_duration_sec,
-              reps: &1.target_reps
-            }
-          )
-
-        :videos ->
-          source
-          |> Catalog.filter(a.filters, &Catalog.video_level/1)
-          |> Catalog.order_videos(a.current_level)
-          |> Enum.map(
-            &%{
-              id: "video-#{&1.id}",
-              source_id: &1.id,
-              kind: :video,
-              name: &1.name,
-              duration_sec: &1.duration_sec,
-              reps: &1.burpee_count
-            }
-          )
+          |> Enum.map(&alternative_item(&1, a.current_scope.user.id))
       end
 
     put_alternatives(socket, items, source != [])
@@ -280,19 +199,19 @@ defmodule BurpeeTrainerWeb.HomeChooser do
     |> stream(:alternatives, items, reset: true)
   end
 
-  defp alternative_item(%BurpeeTrainer.Workouts.WorkoutPlan{} = plan) do
+  defp alternative_item(%BurpeeTrainer.Workouts.WorkoutPlan{} = plan, user_id) do
     %{
       id: "plan-#{plan.id}",
       source_id: plan.id,
       kind: :plan,
       name: plan.name,
-      owned?: not is_nil(plan.user_id) and plan.state == :published,
+      owned?: plan.user_id == user_id and plan.state == :published,
       duration_sec: plan.target_duration_sec,
       reps: plan.target_reps
     }
   end
 
-  defp alternative_item(%BurpeeTrainer.Workouts.WorkoutVideo{} = video) do
+  defp alternative_item(%BurpeeTrainer.Workouts.WorkoutVideo{} = video, _user_id) do
     %{
       id: "video-#{video.id}",
       source_id: video.id,

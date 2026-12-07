@@ -1,10 +1,9 @@
 import Ecto.Query
 
 alias BurpeeTrainer.Accounts.User
-alias BurpeeTrainer.Repo
+alias BurpeeTrainer.{Queue, Repo}
 
 alias BurpeeTrainer.Workouts.{
-  CoachRecommendation,
   PoseCaptureRun,
   WorkoutPlan,
   WorkoutSession,
@@ -71,13 +70,8 @@ case arguments do
                       ),
                       :count
                     ),
-                  recommendations:
-                    Repo.aggregate(
-                      from(recommendation in CoachRecommendation,
-                        where: recommendation.user_id == ^user_id
-                      ),
-                      :count
-                    ),
+                  queue_items:
+                    Repo.aggregate(from(item in Queue, where: item.user_id == ^user_id), :count),
                   sessions:
                     Repo.aggregate(
                       from(session in WorkoutSession, where: session.user_id == ^user_id),
@@ -104,14 +98,10 @@ case arguments do
                   raise "induced cleanup failure after trigger drop"
                 end
 
-                # SQLite's immediate RESTRICT on selected_workout_plan_id can fire
-                # before the user's recommendation cascade when its plans are deleted.
-                # Remove only this fixture owner's recommendations before that cascade.
-                Repo.delete_all(
-                  from(recommendation in CoachRecommendation,
-                    where: recommendation.user_id == ^user_id
-                  )
-                )
+                # SQLite's immediate RESTRICT on a queue item's workout can fire before the
+                # user's own cascade when its plans are deleted. Remove only this fixture
+                # owner's queue items before that cascade.
+                Repo.delete_all(from(item in Queue, where: item.user_id == ^user_id))
 
                 delete_result = Repo.delete(user)
                 Repo.query!(trigger_sql)

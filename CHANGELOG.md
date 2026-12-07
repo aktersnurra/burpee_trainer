@@ -1,12 +1,14 @@
 # Changelog
 
-## 2026-12-07 — The app stops coaching
+## 2026-12-07 — The app stops coaching; Home is a queue
 
 - **No LLM in the app**: the app no longer calls a model. Edit and New (the studio), the Coach page and its chat, automatic planning after a session and on Monday, session insights, the app's own look back and the background memory review are gone, with their provider settings (`LLM_PROVIDER_*`, `DECISIONS_*`, `COACH_CLAIM`), the call ledger, the evals and Oban.
-- **Claude coaches through MCP**: workouts, the next session and its reason, the note under a done day, the look back on Progress, memory and proposed goals all come from Claude. Home shows only what Claude wrote; a note the app's coach wrote no longer shows.
-- **Home follows Claude**: a workout Claude plans shows on an open Home at once, with its reason.
-- **What stays in the app**: the runner, the library, the week and its policy, goals, levels, milestones and scoring, and the deterministic starter and fallback when nothing is planned.
-- **Database**: Oban's tables are dropped. The tables of the removed features (calls, insights, exchanges) and `users.coach_enabled` are left in place, unused.
+- **The queue**: Home no longer picks a workout. It shows the next workout in your queue with who queued it and why, and its day when that is not today. Claude queues dated workouts through MCP (`queue_workout`, `get_queue`; `plan_next_workout` is gone), and one appears on an open Home at once.
+- **Undo**: one tap takes a queued workout off. It stays in the queue as undone, so Claude sees what you rejected.
+- **Pick another**: a tap on a workout in the drawer queues it for today by hand, ahead of Claude's; a video starts. With nothing planned Home says so and opens the library. There is no starter and no fallback workout.
+- **After a session**: Home shows the result and "Ask Claude how it went." The week's rows, Claude's note and the goals it proposed moved to Progress; the session's ✓ no longer pops in on Home.
+- **What stays in the app**: the runner, the library, the week bar, goals, levels, milestones and scoring.
+- **Database**: new `queue_items`; Oban's tables are dropped. The tables of the removed features (calls, insights, exchanges, recommendations) and `users.coach_enabled` are left in place, unused. Workouts planned the old way are not carried into the queue.
 
 ## 2026-11-25 — A ✓ when the workout ends
 

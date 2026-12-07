@@ -3,68 +3,52 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
 
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
-  alias BurpeeTrainer.Workouts.Inspection
+  alias BurpeeTrainer.Home.Next
+  alias BurpeeTrainer.Workouts.{Inspection, WorkoutPlan}
   alias BurpeeTrainerWeb.{HomeChooser, HomeLive}
 
   def assign_workspace(socket) do
-    socket =
-      socket
-      |> assign(
-        home_selection: nil,
-        expanded?: false,
-        chooser_open?: false,
-        delete_armed_id: nil,
-        filters_open?: false,
-        filters: BurpeeTrainer.Coach.Catalog.default_filters(socket.assigns.current_level),
-        active_tab: :workouts,
-        local_error: nil,
-        expanded_groups: MapSet.new(),
-        inspection_rows: [],
-        alternatives_empty?: true,
-        alternatives_filtered_out?: false
-      )
-      |> stream(:alternatives, [], dom_id: &"home-alternative-#{&1.id}")
-
-    case socket.assigns.home_state do
-      {:start, selected} ->
-        show_selection(socket, selected, false)
-
-      :choose ->
-        HomeChooser.refresh_alternatives(socket)
-
-      _ ->
-        socket
-    end
-  end
-
-  # Refresh the projection from the one genuine facts load. Unlike an explicit
-  # choice, observation must not reset expansion or CAS tokens.
-  def refresh_projection(%{assigns: %{home_state: {:start, selected}}} = socket) do
-    assign(socket,
-      home_selection: selected,
-      inspection_rows: Inspection.rows(selected.plan)
-    )
-  end
-
-  def refresh_projection(socket), do: socket
-
-  def show_selection(socket, selected, expanded?) do
-    socket =
-      if socket.assigns.home_facts.selection == selected,
-        do: socket,
-        else: HomeLive.assign_home(socket)
-
     socket
     |> assign(
-      home_selection: selected,
+      expanded?: false,
+      chooser_open?: false,
+      delete_armed_id: nil,
+      filters_open?: false,
+      filters: BurpeeTrainer.Coach.Catalog.default_filters(socket.assigns.current_level),
+      active_tab: :workouts,
+      local_error: nil,
+      expanded_groups: MapSet.new(),
+      alternatives_empty?: true,
+      alternatives_filtered_out?: false
+    )
+    |> stream(:alternatives, [], dom_id: &"home-alternative-#{&1.id}")
+    |> refresh_projection()
+    |> HomeChooser.refresh_alternatives()
+  end
+
+  # The planned item Home shows, from the one facts load. Observation must not reset
+  # expansion or the start token.
+  def refresh_projection(%{assigns: %{home_state: {:planned, %Next{} = next}}} = socket),
+    do: assign(socket, home_next: next, inspection_rows: inspection_rows(next.workout))
+
+  def refresh_projection(socket), do: assign(socket, home_next: nil, inspection_rows: [])
+
+  # After the owner picked or undid: Home is read again and the card starts fresh.
+  def show_next(socket, expanded?) do
+    socket
+    |> HomeLive.assign_home()
+    |> refresh_projection()
+    |> assign(
       expanded?: expanded?,
       local_error: nil,
       expanded_groups: MapSet.new(),
       chooser_open?: false,
       delete_armed_id: nil,
-      inspection_rows: Inspection.rows(selected.plan),
       start_client_session_id: Ecto.UUID.generate()
     )
     |> HomeChooser.refresh_alternatives()
   end
+
+  defp inspection_rows(%WorkoutPlan{} = plan), do: Inspection.rows(plan)
+  defp inspection_rows(_video), do: []
 end

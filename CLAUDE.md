@@ -12,7 +12,8 @@
 |---|---|
 | `BurpeeTrainer.Accounts` / `BurpeeTrainer.Accounts.{User, Scope}` | Local OIDC-scoped user records, identity resolution, and the `%Scope{}` every user-facing context function takes |
 | `BurpeeTrainer.Auth.Oidc` | OIDC provider integration |
-| `BurpeeTrainer.Home` / `BurpeeTrainer.Home.{Facts, State}` | Loads Home facts once and derives exactly one Home state (pure, property-tested) |
+| `BurpeeTrainer.Home` / `BurpeeTrainer.Home.{Facts, Next, State}` | Loads Home facts once and derives exactly one Home state (pure, property-tested): a session in progress, a day already trained, the next planned queue item, or the library |
+| `BurpeeTrainer.Queue` / `BurpeeTrainer.Queue.{Draft, Item, Error}` | The owner's queue of dated workouts: an agent or the owner schedules a checked `Draft`; an `Item` stays planned until its session is saved (done), the owner undoes it, or the agent skips it; nothing is deleted. A pick by hand goes ahead of the coach's for the day and replaces an earlier pick (`docs/specs/2026-12-07-queue-design.md`) |
 | `BurpeeTrainer.History` | Completed-session History queries and results |
 | `BurpeeTrainer.Coach.{RestFitter, WorkoutLayout, WorkoutRequest}` | The authoring form Claude writes a workout in, its checked request, and the pure rest fitter that computes exact rests |
 | `BurpeeTrainer.Coach.{AgentPrompt, Tool, Tools.*}` | The planning rules, glossary and bounded context Claude coaches by, the tool contract, and the memory and goal tools the MCP tools wrap |
@@ -24,18 +25,18 @@
 | `BurpeeTrainer.Mcp` / `BurpeeTrainer.Mcp.{Token, Sessions, Workouts, CoachPrompt, WorkoutFormat, AnalyticsGuide, FatigueGuide, FeedbackFatigue}` | The MCP server Claude coaches through: JSON-RPC dispatch, Pocket ID token checks, the history, workout, prompt and format shapes Claude reads and writes, the guides it reads them by, and camera fatigue grouped by feedback |
 | `BurpeeTrainer.Mcp.Tools.*` | The MCP tools, each a `Coach.Tool`; see `docs/specs/2026-10-16-mcp-design.md` and `docs/guides/mcp-setup.md` |
 | `BurpeeTrainerWeb.{McpAuth, McpController, McpMetadataController}` | Bearer sign-in for `/mcp`, the endpoint, and its protected-resource metadata |
-| `BurpeeTrainer.Coach.{Catalog, Policy, CatchUpPolicy, AuthoritativeSession}` | Deterministic workout selection and policy facts; `Policy.target_slot/2` is the slot the next session falls in |
+| `BurpeeTrainer.Coach.{Catalog, Policy, CatchUpPolicy, AuthoritativeSession}` | The week's facts (minutes done and left, whether today is trained) that Home's bar and the MCP tools read, and the library's order and filters; neither picks a workout |
 | `BurpeeTrainer.Coach.Policy.Week` | A training week as data: its target and catch-up days (the sign-up week is pro-rated with no catch-up); every weekly target reads it |
 | `BurpeeTrainer.Insights.Metrics` | Computed progress metrics (pure, property-tested) |
 | `BurpeeTrainer.Workouts.{Fatigue, SetBreakdown}` | How a camera session went inside it: fatigue against the beat, and each set's window, slack, fade and comparison with the last time (pure, property-tested) |
 | `BurpeeTrainer.PlanCompiler` and `BurpeeTrainer.PlanCompiler.*` | Validation and compilation of workout definitions into programs |
-| `BurpeeTrainer.Workouts` and `BurpeeTrainer.Workouts.*` | Workout library, Home selection (a starter until the first completed session, then the Steady 10 fallback), immutable session snapshots, completion, and pose capture persistence |
+| `BurpeeTrainer.Workouts` and `BurpeeTrainer.Workouts.*` | Workout library, immutable session snapshots, starting and completing sessions (a save marks its queue item done), and pose capture persistence |
 | `BurpeeTrainer.Videos` / `BurpeeTrainer.Workouts.WorkoutVideo` | Video workout lookup and session sources |
 | `BurpeeTrainer.Goals`, `BurpeeTrainer.Levels`, `BurpeeTrainer.Milestones`, `BurpeeTrainer.Scoring`, `BurpeeTrainer.Stats.Series` | Progress and scoring domain queries |
 | `BurpeeTrainer.UserTime` | User-local date and time calculations |
-| `BurpeeTrainerWeb.HomeLive` | One LiveView for `/` and `/progress` (live actions `:home`, `:history`); it calls no LLM. Once the day is done Home shows the week, Claude's note and goals Claude proposed (`HomeCoach`), and updates when Claude plans or writes through MCP |
+| `BurpeeTrainerWeb.HomeLive` | One LiveView for `/` and `/progress` (live actions `:home`, `:history`); it calls no LLM and picks no workout. Home shows the next queue item with who queued it and why, Start and Undo, or the library when nothing is planned; a trained day points to the coach. Progress shows the week, Claude's note and goals Claude proposed (`HomeCoach`). Both update when Claude writes through MCP |
 | `BurpeeTrainerWeb.{HomeScreen, HistoryScreen}` | Screen modules rendered by `HomeLive` |
-| `BurpeeTrainerWeb.{HomeChooser, HomeWorkspace}` | Home chooser and workspace behaviour |
+| `BurpeeTrainerWeb.{HomeChooser, HomeWorkspace}` | The library drawer (a tap on a workout queues it for today by hand, a video starts) and the card of the next item |
 | `BurpeeTrainerWeb.SessionLive` / `BurpeeTrainerWeb.VideoLive.Show` | Plan and video session runners; both end on `SessionComponents.completion_review` (a video drives it through `events`), and a video counts reps with the camera when the device's toggle is on |
 | `BurpeeTrainerWeb.HomeDayBoundary` | Local-day boundary scheduling |
 | `BurpeeTrainerWeb.HomeArrival` | Home arriving from a save (`/?saved=<id>`): where the week bar stood before the session, whose ✓ pops in, and the week whose flame pops on Progress when the save met the target; only the owner's own session from this week |
@@ -45,7 +46,7 @@
 ## Data and authentication boundaries
 
 - A completed session keeps an immutable program or video snapshot; later edits or archival do not rewrite History.
-- The app calls no LLM. Claude coaches through the MCP server; a workout it writes is checked and compiled before it is stored.
+- The app calls no LLM and decides nothing: Claude coaches through the MCP server and queues dated workouts, each with a reason the owner can undo in one tap. A workout Claude writes is checked and compiled before it is stored.
 - Auth is OIDC-only. `Accounts.resolve_oidc_identity/2` resolves a subject first, adopts an unlinked matching username, and rejects a username bound to another subject. Setup is in `README.md` (Sign in).
 - SQLite has no array column type; persisted collections use JSON text where the schema requires it.
 

@@ -12,7 +12,7 @@ Delete tests that:
 - cover removed or unreachable code; or
 - duplicate a full flow without adding a distinct failure mode.
 
-The app makes no provider calls, so neither do the tests. Property-based tests cover the pure cores: the rest fitter, Home state, weekly policy and week window, levels, goals and gauges, fatigue, coach memory batches, insight metrics, the set breakdown, and how a longer session's reps scale (`Coach.Endurance`). `PlanCompiler` and `WorkoutRequest` validation are covered by examples.
+The app makes no provider calls, so neither do the tests. Property-based tests cover the pure cores: the rest fitter, Home state, the queue's lifecycle (by example), weekly policy and week window, levels, goals and gauges, fatigue, coach memory batches, insight metrics, the set breakdown, and how a longer session's reps scale (`Coach.Endurance`). `PlanCompiler` and `WorkoutRequest` validation are covered by examples.
 
 A test that builds a training slot from the clock pins what it depends on (for example `%{slot | duration_sec: 1200}`): late in the week the slot is a longer catch-up, and a test written on a weekday then fails on Sunday.
 
@@ -20,15 +20,15 @@ A test that builds a training slot from the clock pins what it depends on (for e
 
 The full-flow suite has one file for each user-visible behavior below:
 
-1. Archiving preserves completed snapshots and selects the Home fallback: `test/burpee_trainer_web/flows/archive_flow_test.exs`
+1. Archiving preserves completed snapshots, and Home passes over a queue item whose workout is gone: `test/burpee_trainer_web/flows/archive_flow_test.exs`
 2. Lost completion acknowledgement retry and reconnect settlement: `test/burpee_trainer_web/flows/offline_completion_flow_test.exs`
-3. Foreign-user and stale-state selection, archive, memory, and completion attacks rejected without side effects: `test/burpee_trainer_web/flows/ownership_flow_test.exs`
+3. Foreign-user queue, archive, memory, and completion attacks rejected without side effects: `test/burpee_trainer_web/flows/ownership_flow_test.exs`
 4. Video selection from Home through logging and History: `test/burpee_trainer_web/flows/video_workout_flow_test.exs`
 5. Fresh and upstream-shaped databases reach the final schema and preserve the specified data rules: `test/burpee_trainer/schema_migration_test.exs`
 6. A compiled program drives the JavaScript runner and durable session-store finalization end to end: `assets/js/hooks/session_runner_flow_test.mjs`
-7. A workout Claude plans through the MCP server shows on an open Home with its reason: `test/burpee_trainer_web/flows/planned_next_workout_flow_test.exs`
-8. A fresh user opens on a ready starter workout with Start as the one action: `test/burpee_trainer_web/live/home_first_use_test.exs`
-9. Claude's look back heads Progress and its note sits under a done day on Home with the week and proposed goals; a new note arrives on an open page; with nothing written neither shows: `test/burpee_trainer_web/flows/history_summary_flow_test.exs`
+7. The queue on Home: an empty queue is the library; a workout Claude queues through the MCP server shows on an open Home with Claude's name and reason; Undo takes it off and keeps it as undone; starting and saving it marks it done and Home points to the coach: `test/burpee_trainer_web/flows/queue_flow_test.exs`
+8. A fresh user opens on the library, one tap from the workouts: `test/burpee_trainer_web/live/home_first_use_test.exs`
+9. Claude's look back heads Progress, above the week, its note and the goals it proposed; with nothing written none shows: `test/burpee_trainer_web/flows/history_summary_flow_test.exs`
 10. Real recorded 20-minute sessions, replayed through the camera's rep detector (HSMM), count exactly their reps: a steady one (140) and one that slipped with a long pause (135): `assets/js/hooks/pose_burpee_hsmm_session_fixture_test.mjs`. Their features are also rebuilt from the recorded keypoints, must match the recorded ones (within the stored rounding) and still count exactly, and with one frame in 30 made unusable they still count exactly. Each fixture is every usable pose sample the camera recorded, gzipped.
 11. A trace the tracker records replays through the counter to exactly the reps it emitted, dropouts included: `assets/js/hooks/pose_tracker_impl_test.mjs`.
 
