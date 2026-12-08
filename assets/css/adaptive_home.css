@@ -1034,6 +1034,12 @@ a.home-text-action:focus-visible { outline: 2px solid var(--focus); outline-offs
 .home-dock { position: fixed; z-index: 5; inset: auto 0 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 24px 0 calc(28px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--color-base-100) 24px); pointer-events: none; }
 .home-dock > * { pointer-events: auto; }
 .home-dock #home-action { min-width: 112px; }
+/* A wide screen has no thumb to stay under: Start sits under the workout, not at the foot of the page. */
+@media (min-width: 1024px) {
+  .home-queued { padding-bottom: 0; }
+  .home-dock { position: static; padding: 28px 0 48px; background: none; }
+}
+.home-agent-icon-small { width: 20px; height: 20px; border-radius: 5px; }
 /* A start toggle says its state in words under its icon: on is ink, off is muted. */
 .home-start-choice { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 88px; min-height: 52px; padding: 0; border-radius: 12px; font: 400 var(--text-small)/1 var(--font-sans); }
 .home-start-choice[aria-pressed="true"] { color: var(--ink); }

@@ -7,6 +7,7 @@
 - **The account remembers**: the card starts from how you last started a workout, on Home or from a card. Home's own toggles are still per device.
 - **Links**: `/w/<queue id>?camera=1&warmup=0` starts that way.
 - **Database**: `users.start_camera`, `users.start_warmup`.
+- **Home**: "Change with Claude" is now Claude's icon and "Change". On a wide screen (1024px and up) play and its two toggles sit under the workout, not at the foot of the page; phones and tablets keep them docked.
 - **Not checked yet**: run only against a stand-in host, not in Claude.
 
 ## 2026-12-08 — The workout as a card in Claude

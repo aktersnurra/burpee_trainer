@@ -143,11 +143,18 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
               class="home-text-action home-word-action"
               aria-label="Change with Claude: opens Claude with this workout named"
             >
-              Change with Claude <.icon name="hero-arrow-up-right" class="size-4" />
+              <img
+                src={~p"/images/agents/claude.png"}
+                alt=""
+                width="20"
+                height="20"
+                class="home-agent-icon home-agent-icon-small"
+              /> Change
             </a>
           </div>
         </div>
-        <%!-- Start stays at the bottom of the screen in every state, under the thumb. --%>
+        <%!-- Start is docked at the bottom of a phone or tablet, under the thumb; on a wide
+             screen it sits under the workout. --%>
         <div class="home-workout-actions home-dock">
           <.start_choice choice="camera" pressed={@start_choices["camera"]} />
           <button
