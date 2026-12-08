@@ -80,6 +80,10 @@ defmodule BurpeeTrainerWeb.Router do
 
     get("/videos/stream/:filename", VideoController, :stream)
 
+    # Links the agent sends: straight to the runner on a queued workout.
+    get("/w/today", QueueLinkController, :today)
+    get("/w/:id", QueueLinkController, :show)
+
     # The device's start choices ride in the session so Home renders its toggles as they are.
     live_session :authed,
       on_mount: [{BurpeeTrainerWeb.Auth, :require_authenticated_user}],

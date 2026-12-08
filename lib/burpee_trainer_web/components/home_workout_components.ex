@@ -20,8 +20,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   end
 
   @start_choices %{
-    "camera" => {"Camera tracking", "hero-video-camera"},
-    "warmup" => {"Warmup", "hero-fire"}
+    "camera" => {"Camera tracking", "hero-video-camera", "Camera"},
+    "warmup" => {"Warmup", "hero-fire", "Warm-up"}
   }
 
   attr(:choice, :string, required: true, values: Map.keys(@start_choices))
@@ -30,8 +30,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   # A start toggle beside play or Resume, as the device remembers it (`StartChoices`). The
   # server renders it and leaves it to its hook.
   def start_choice(assigns) do
-    {label, icon} = Map.fetch!(@start_choices, assigns.choice)
-    assigns = assign(assigns, label: label, icon: icon)
+    {label, icon, word} = Map.fetch!(@start_choices, assigns.choice)
+    assigns = assign(assigns, label: label, icon: icon, word: word)
 
     ~H"""
     <button
@@ -46,6 +46,9 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
       class="home-text-action home-start-choice"
     >
       <.icon name={@icon} class="size-5" />
+      <%!-- The state in words: the hook flips aria-pressed, the styles show the matching one. --%>
+      <span class="home-start-word" data-when="on">{@word} on</span>
+      <span class="home-start-word" data-when="off">{@word} off</span>
     </button>
     """
   end
@@ -75,79 +78,91 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
     ~H"""
     <section id="home-ready-recommendation" data-expanded={to_string(@expanded?)}>
       <div id="home-workout-area">
-        <div id="home-workout-hero">
-          <p id="home-next-day" class="home-eyebrow">
-            {day_label(@home_next.item.scheduled_on, @today)}
+        <div id="home-workout-hero" class="home-queued">
+          <%!-- The day is always named, so tomorrow's workout cannot pass for today's. --%>
+          <p id="home-next-day" class="home-next-day">
+            {day_name(@home_next.item.scheduled_on, @today)}
           </p>
-          <div class="home-hero">
-            <div class="home-hero-main">
-              <h1>
-                <button
-                  id="home-summary"
-                  type="button"
-                  phx-click="toggle_summary"
-                  class={["home-summary", @expanded? && "home-summary-expanded"]}
-                  aria-expanded={to_string(@expanded?)}
-                  aria-controls="home-expansion-content"
-                >
-                  <span class="home-workout-name">{@home_next.workout.name}</span>
-                </button>
-              </h1>
-            </div>
-            <span class="home-workout-totals">
-              {totals(@home_next.workout)}
-            </span>
+          <h1 id="home-workout-name" class="home-workout-name">{@home_next.workout.name}</h1>
+          <p class="home-workout-totals">{totals(@home_next.workout)}</p>
+          <%!-- The sets open under the line that sums them up; nothing else moves. --%>
+          <button
+            id="home-summary"
+            type="button"
+            phx-click="toggle_summary"
+            class="home-sets-toggle"
+            aria-expanded={to_string(@expanded?)}
+            aria-controls="home-expansion-content"
+          >
+            <span :if={@shape} id="home-shape">{@shape}</span>
+            <span :if={!@shape}>Details</span>
+            <.icon name="hero-chevron-down" class="size-4 home-sets-chevron" />
+          </button>
+          <div id="home-expansion" class="home-expansion" data-open={to_string(@expanded?)}>
+            <section
+              id="home-expansion-content"
+              class="home-expansion-content"
+              inert={!@expanded?}
+              aria-hidden={to_string(!@expanded?)}
+            >
+              <.inspection rows={@inspection_rows} expanded={@expanded_groups} />
+            </section>
           </div>
-          <p :if={@shape} id="home-shape" class="home-shape">{@shape}</p>
+          <p id="home-adjustment-error" role="status" class="home-local-message">
+            {@local_error}
+          </p>
           <%!-- Who queued it and why; a workout picked by hand has neither. --%>
           <p
             :if={@home_next.item.reason}
             id="home-queue-reason"
             class="home-coach-summary-text"
           >
-            <span id="home-queue-agent">{agent(@home_next.item.source)}</span>
-            · {@home_next.item.reason}
+            {@home_next.item.reason}
+            <span id="home-queue-agent" class="home-queue-agent">
+              {agent(@home_next.item.source)}
+            </span>
           </p>
-          <div class="home-workout-actions" data-expanded="true">
-            <.start_choice choice="camera" pressed={@start_choices["camera"]} />
-            <.start_choice choice="warmup" pressed={@start_choices["warmup"]} />
+          <%!-- Swap or change: the library, or the coach in a new chat with the workout named. --%>
+          <div class="home-secondary-actions">
             <button
-              id="home-undo"
+              id="home-swap"
               type="button"
-              phx-click="undo_item"
-              aria-label="Undo: take this workout off the queue"
-              title="Undo"
-              class="home-text-action home-icon-action"
+              class="home-text-action home-word-action"
+              phx-click={open_chooser()}
+              aria-label="Swap: choose another workout"
+              aria-haspopup="dialog"
+              aria-controls="home-alternatives-panel"
             >
-              <.icon name="hero-arrow-uturn-left" class="size-5" />
+              <.icon name="hero-arrows-right-left" class="size-5" /> Swap
             </button>
-            <button
-              id="home-action"
-              data-primary-action="start"
-              type="button"
-              phx-click="start_workout"
-              phx-value-client_session_id={@start_client_session_id}
-              aria-label="Start workout"
-              title="Start workout"
-              class="home-primary-action home-play-action"
+            <a
+              id="home-edit"
+              href={edit_url(@home_next, @today)}
+              target="_blank"
+              rel="noopener"
+              class="home-text-action home-word-action"
+              aria-label="Change with Claude: opens Claude with this workout named"
             >
-              <.icon name="hero-play-solid" class="size-6" />
-            </button>
+              Change with Claude <.icon name="hero-arrow-up-right" class="size-4" />
+            </a>
           </div>
         </div>
-        <div id="home-expansion" class="home-expansion" data-open={to_string(@expanded?)}>
-          <section
-            id="home-expansion-content"
-            class="home-expansion-content"
-            inert={!@expanded?}
-            aria-hidden={to_string(!@expanded?)}
+        <%!-- Start stays at the bottom of the screen in every state, under the thumb. --%>
+        <div class="home-workout-actions home-dock">
+          <.start_choice choice="camera" pressed={@start_choices["camera"]} />
+          <button
+            id="home-action"
+            data-primary-action="start"
+            type="button"
+            phx-click="start_workout"
+            phx-value-client_session_id={@start_client_session_id}
+            aria-label="Start workout"
+            title="Start workout"
+            class="home-primary-action home-play-action"
           >
-            <.inspection rows={@inspection_rows} expanded={@expanded_groups} />
-            <.corner :if={not @chooser_open?} />
-            <p id="home-adjustment-error" role="status" class="home-local-message">
-              {@local_error}
-            </p>
-          </section>
+            <.icon name="hero-play-solid" class="size-6" />
+          </button>
+          <.start_choice choice="warmup" pressed={@start_choices["warmup"]} />
         </div>
         <.chooser
           chooser_open?={@chooser_open?}
@@ -168,25 +183,6 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
   # The drawer, one tap, under the workout's sets once it is opened: the collapsed Home is
   # the workout and Play alone.
-  defp corner(assigns) do
-    ~H"""
-    <nav class="home-corner" aria-label="Workout">
-      <button
-        id="home-corner-swap"
-        type="button"
-        class="home-corner-action"
-        phx-click={open_chooser()}
-        aria-label="Choose a workout"
-        title="Choose a workout"
-        aria-haspopup="dialog"
-        aria-controls="home-alternatives-panel"
-      >
-        <.icon name="hero-bars-3" class="size-5" />
-      </button>
-    </nav>
-    """
-  end
-
   attr(:chooser_open?, :boolean, required: true)
   attr(:flash, :map, required: true)
   attr(:active_tab, :atom, required: true)
@@ -228,106 +224,17 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           </button>
           <h2>Choose a workout</h2>
         </header>
-        <p
-          :if={Phoenix.Flash.get(@flash, :error)}
-          id="home-chooser-error"
-          role="alert"
-          tabindex="-1"
-          class="home-local-message focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          {Phoenix.Flash.get(@flash, :error)}
-        </p>
-        <div id="home-alternatives-toolbar">
-          <div role="tablist" aria-label="Other workouts">
-            <button
-              :for={tab <- [:workouts, :videos]}
-              id={"home-tab-#{tab}"}
-              role="tab"
-              type="button"
-              phx-click="tab"
-              phx-value-tab={tab}
-              aria-selected={to_string(@active_tab == tab)}
-            >
-              {if tab == :workouts, do: "Workouts", else: "Videos"}
-            </button>
-          </div>
-          <button
-            id="home-filter-toggle"
-            class="home-text-action home-icon-action"
-            type="button"
-            phx-click="toggle_filters"
-            aria-expanded={to_string(@filters_open?)}
-            aria-controls="home-filters"
-            aria-label="Filter"
-            title="Filter"
-          >
-            <.icon name="hero-adjustments-horizontal" class="size-5" />
-          </button>
-        </div>
-        <%!-- The list opens on both types and the athlete's level and every one above. --%>
-        <div :if={@filters_open?} id="home-filters">
-          <div role="group" aria-label="Burpee type">
-            <button
-              :for={type <- [:six_count, :navy_seal]}
-              id={"home-type-#{type}"}
-              type="button"
-              phx-click="filter"
-              phx-value-kind="type"
-              phx-value-filter={type}
-              aria-pressed={to_string(MapSet.member?(@filters.types, type))}
-            >
-              {BurpeeTrainerWeb.Fmt.burpee_type(type)}
-            </button>
-          </div>
-          <div class="home-filter-level-heading">
-            <span>Levels</span>
-            <button
-              id="home-filter-reset"
-              type="button"
-              phx-click="reset_filters"
-              class="home-text-action home-icon-action"
-              aria-label="Reset filters"
-              title="Reset filters"
-            >
-              <.icon name="hero-arrow-path" class="size-5" />
-            </button>
-          </div>
-          <div role="group" aria-label="Level" aria-describedby="home-current-level">
-            <button
-              :for={level <- Enum.reverse(BurpeeTrainer.Levels.all_levels())}
-              id={"home-level-#{level}"}
-              type="button"
-              phx-click="filter"
-              phx-value-kind="level"
-              phx-value-filter={level}
-              aria-pressed={to_string(MapSet.member?(@filters.levels, level))}
-            >
-              {level |> BurpeeTrainerWeb.Fmt.level() |> String.replace_prefix("Level ", "")}
-            </button>
-          </div>
-          <p id="home-current-level" class="sr-only">
-            {BurpeeTrainerWeb.Fmt.level(@current_level)} is your level.
-          </p>
-        </div>
-        <p
-          :if={@alternatives_empty?}
-          id="home-alternatives-empty"
-          class="home-local-message"
-        >
-          <%= if @alternatives_filtered_out? do %>
-            No {if(@active_tab == :videos, do: "videos", else: "workouts")} match these filters.
-          <% else %>
-            No {if(@active_tab == :videos, do: "videos", else: "workouts")} yet.
-          <% end %>
-        </p>
-        <div id="home-alternatives" phx-update="stream">
-          <.alternative
-            :for={{id, item} <- @alternatives}
-            id={id}
-            item={item}
-            current?={item.kind == :plan and item.source_id == @current_plan_id}
-          />
-        </div>
+        <.library
+          flash={@flash}
+          active_tab={@active_tab}
+          filters_open?={@filters_open?}
+          filters={@filters}
+          current_level={@current_level}
+          alternatives_empty?={@alternatives_empty?}
+          alternatives_filtered_out?={@alternatives_filtered_out?}
+          alternatives={@alternatives}
+          current_plan_id={@current_plan_id}
+        />
       </.focus_wrap>
     </div>
     <%!-- The backdrop mounts with each opening, however it was opened (a button or a swipe), and
@@ -340,6 +247,123 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
       phx-click={close_chooser()}
       phx-mounted={JS.focus(to: "#home-chooser-close")}
     >
+    </div>
+    """
+  end
+
+  attr(:flash, :map, required: true)
+  attr(:active_tab, :atom, required: true)
+  attr(:filters_open?, :boolean, required: true)
+  attr(:filters, :map, required: true)
+  attr(:current_level, :atom, required: true)
+  attr(:alternatives_empty?, :boolean, required: true)
+  attr(:alternatives_filtered_out?, :boolean, required: true)
+  attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
+  attr(:current_plan_id, :any, default: nil, doc: "the plan Home shows, marked in the list")
+
+  # The library: its tabs, filters and list. The drawer holds it, and so does Home itself when
+  # nothing is planned.
+  defp library(assigns) do
+    ~H"""
+    <p
+      :if={Phoenix.Flash.get(@flash, :error)}
+      id="home-chooser-error"
+      role="alert"
+      tabindex="-1"
+      class="home-local-message focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      {Phoenix.Flash.get(@flash, :error)}
+    </p>
+    <div id="home-alternatives-toolbar">
+      <div role="tablist" aria-label="Other workouts">
+        <button
+          :for={tab <- [:workouts, :videos]}
+          id={"home-tab-#{tab}"}
+          role="tab"
+          type="button"
+          phx-click="tab"
+          phx-value-tab={tab}
+          aria-selected={to_string(@active_tab == tab)}
+        >
+          {if tab == :workouts, do: "Workouts", else: "Videos"}
+        </button>
+      </div>
+      <button
+        id="home-filter-toggle"
+        class="home-text-action home-icon-action"
+        type="button"
+        phx-click="toggle_filters"
+        aria-expanded={to_string(@filters_open?)}
+        aria-controls="home-filters"
+        aria-label="Filter"
+        title="Filter"
+      >
+        <.icon name="hero-adjustments-horizontal" class="size-5" />
+      </button>
+    </div>
+    <%!-- The list opens on both types and the athlete's level and every one above. --%>
+    <div :if={@filters_open?} id="home-filters">
+      <div role="group" aria-label="Burpee type">
+        <button
+          :for={type <- [:six_count, :navy_seal]}
+          id={"home-type-#{type}"}
+          type="button"
+          phx-click="filter"
+          phx-value-kind="type"
+          phx-value-filter={type}
+          aria-pressed={to_string(MapSet.member?(@filters.types, type))}
+        >
+          {BurpeeTrainerWeb.Fmt.burpee_type(type)}
+        </button>
+      </div>
+      <div class="home-filter-level-heading">
+        <span>Levels</span>
+        <button
+          id="home-filter-reset"
+          type="button"
+          phx-click="reset_filters"
+          class="home-text-action home-icon-action"
+          aria-label="Reset filters"
+          title="Reset filters"
+        >
+          <.icon name="hero-arrow-path" class="size-5" />
+        </button>
+      </div>
+      <div role="group" aria-label="Level" aria-describedby="home-current-level">
+        <button
+          :for={level <- Enum.reverse(BurpeeTrainer.Levels.all_levels())}
+          id={"home-level-#{level}"}
+          type="button"
+          phx-click="filter"
+          phx-value-kind="level"
+          phx-value-filter={level}
+          aria-pressed={to_string(MapSet.member?(@filters.levels, level))}
+        >
+          {level |> BurpeeTrainerWeb.Fmt.level() |> String.replace_prefix("Level ", "")}
+        </button>
+      </div>
+      <p id="home-current-level" class="sr-only">
+        {BurpeeTrainerWeb.Fmt.level(@current_level)} is your level.
+      </p>
+    </div>
+    <p
+      :if={@alternatives_empty?}
+      id="home-alternatives-empty"
+      class="home-local-message"
+    >
+      <%= if @alternatives_filtered_out? do %>
+        No {if(@active_tab == :videos, do: "videos", else: "workouts")} match these filters.
+      <% else %>
+        No {if(@active_tab == :videos, do: "videos", else: "workouts")} yet.
+      <% end %>
+    </p>
+    <div id="home-alternatives" phx-update="stream">
+      <.alternative
+        :for={{id, item} <- @alternatives}
+        id={id}
+        item={item}
+        current?={item.kind == :plan and item.source_id == @current_plan_id}
+      />
     </div>
     """
   end
@@ -358,46 +382,35 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   # Nothing is planned: Home is the library.
   def choose(assigns) do
     ~H"""
-    <section id="home-ready-recommendation" class="home-result" data-expanded="true">
-      <h1 class="home-state-heading">Nothing planned</h1>
+    <section id="home-ready-recommendation" data-expanded="true">
+      <h1 class="home-empty-heading">Nothing planned for today.</h1>
+      <p id="home-empty-hint" class="home-empty-hint">
+        Pick a workout, or
+        <a
+          id="home-ask-plan"
+          href={"https://claude.ai/new?" <> URI.encode_query(%{"q" => "Plan my burpee workout for today in the burpee trainer."})}
+          target="_blank"
+          rel="noopener"
+          class="home-inline-link"
+        >
+          ask Claude <.icon name="hero-arrow-up-right" class="size-4" />
+        </a>
+      </p>
       <p :if={@local_error} id="home-initialization-error" role="status">
         {@local_error}
       </p>
-      <a
-        :if={@local_error}
-        id="home-fallback-reload"
-        href={~p"/"}
-        class="mt-4 inline-flex min-h-11 items-center underline focus-visible:outline-2"
-      >
-        Reload Home
-      </a>
-      <div class="home-workout-actions" data-expanded="true">
-        <button
-          id="home-title-action"
-          type="button"
-          phx-click={open_chooser()}
-          data-primary-action="choose"
-          aria-label="Choose a workout"
-          title="Choose a workout"
-          aria-haspopup="dialog"
-          aria-expanded={to_string(@chooser_open?)}
-          aria-controls="home-alternatives-panel"
-          class="home-primary-action home-icon-action"
-        >
-          <.icon name="hero-arrows-right-left" class="size-5" />
-        </button>
+      <div id="home-library" data-primary-action="choose">
+        <.library
+          flash={@flash}
+          active_tab={@active_tab}
+          filters_open?={@filters_open?}
+          filters={@filters}
+          current_level={@current_level}
+          alternatives_empty?={@alternatives_empty?}
+          alternatives_filtered_out?={@alternatives_filtered_out?}
+          alternatives={@alternatives}
+        />
       </div>
-      <.chooser
-        chooser_open?={@chooser_open?}
-        flash={@flash}
-        active_tab={@active_tab}
-        filters_open?={@filters_open?}
-        filters={@filters}
-        current_level={@current_level}
-        alternatives_empty?={@alternatives_empty?}
-        alternatives_filtered_out?={@alternatives_filtered_out?}
-        alternatives={@alternatives}
-      />
     </section>
     """
   end
@@ -672,8 +685,30 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
   defp agent({:coach, agent}), do: agent
 
-  defp day_label(date, date), do: "Today’s workout"
-  defp day_label(date, _today), do: Calendar.strftime(date, "%a %-d %b")
+  # Claude opened on a new chat with the workout already named; the owner finishes the sentence
+  # and Claude changes it through MCP. The app cannot send it for them.
+  defp edit_url(%{item: item, workout: workout}, today) do
+    day = if item.scheduled_on == today, do: "today", else: Date.to_iso8601(item.scheduled_on)
+
+    "https://claude.ai/new?" <>
+      URI.encode_query(%{
+        "q" =>
+          "Edit the burpee workout queued for #{day}: #{workout.name} " <>
+            "(queue item #{item.id} in the burpee trainer). Change it like this: "
+      })
+  end
+
+  @doc "A queued day as Home says it: Tomorrow, or the weekday and date."
+  def day_name(date, today) do
+    case Date.diff(date, today) do
+      0 -> "Today"
+      1 -> "Tomorrow"
+      _ -> Calendar.strftime(date, "%a %-d %b")
+    end
+  end
+
+  @doc "A queued workout's name, a plan's or a video's."
+  def workout_name(%{name: name}), do: name
 
   defp shared_units(row), do: Enum.take(row.units, div(length(row.units), row.count))
 

@@ -7,15 +7,18 @@ decides nothing; the owner's agent coaches through MCP.
 ## What the owner sees
 
 Home shows the first planned item dated today or later: the workout, its day when that is not
-today, and, for a coach's item, the agent and its one-sentence reason. Start runs it. Undo
-takes it off in one tap. The drawer picks another by hand. With nothing planned Home is the
-library. Once today is trained, Home shows the result and points to the agent for how it went.
+today, and, for a coach's item, the agent and its one-sentence reason. Start runs it, docked at
+the bottom of the screen; a tap on the line that sums up the sets opens them in place. Swap
+picks another from the library by hand. "Change with Claude" opens Claude on a new chat with the workout
+named (`claude.ai/new?q=…`); the owner says what to change and Claude changes it through MCP. With nothing planned Home is the
+library. Once today is trained, Home says "Done for today" with one link, "Ask Claude how it went", which opens
+Claude on a new chat with the question typed. Home shows no result: how it went is the agent's.
 
 ## Lifecycle
 
 ```
 planned ── session saved ──▶ done(session)
-   ├────── Undo ───────────▶ undone
+   ├────── replaced by hand ▶ undone
    └────── agent ──────────▶ skipped
 ```
 
@@ -45,9 +48,23 @@ Deleting a saved session plans its item again.
 
 `queue_workout` (date, reason, and `workout_id` or a new `workout`) schedules one coach item
 and tells open Home screens. `get_queue` (optional `from`) lists items of every status.
+`skip_queue_item` marks a planned item skipped; to move a workout the agent skips it and
+queues it again.
+
+## Links
+
+`/w/today` starts today's planned item and `/w/<queue id>` that item, and both open the
+runner. A session already in progress is resumed instead. Anything that cannot start
+(nothing planned today, another user's item, a settled item) opens Home.
+
+## Rules the app does not hold
+
+The app reports facts: sessions, the week's minutes, the queue. The next session's type and
+length, weekend catch-up, the rep ceiling and progression are text in the coach's prompt
+(`Coach.AgentPrompt`); nothing in the app computes or checks them.
 
 ## Not yet built
 
-`skipped` has no writer. `oauth_grants`, the agent button, the connect screen, `/w/<id>`
-deep links, the iCal feed, `propose_week` and `commit_queue` are later milestones. The week
-bar still reads sessions, not the queue.
+`oauth_grants`, the agent button, the connect screen, the iCal feed, `propose_week` and
+`commit_queue` are later milestones. The week bar reads sessions, by choice: it shows
+minutes trained against the target, which the queue cannot.

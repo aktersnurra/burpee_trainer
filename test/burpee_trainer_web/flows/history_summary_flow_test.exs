@@ -209,6 +209,7 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
   } do
     summary_fixture(user, "Two easy sessions left this week.")
     free_form_session_fixture(user, %{duration_sec_actual: 1_200})
+    queue_fixture(user, plan_fixture(user), date: Date.end_of_week(Date.utc_today()))
     {:ok, view, _} = live(conn, ~p"/progress")
     html = render(view)
 
@@ -221,14 +222,14 @@ defmodule BurpeeTrainerWeb.Flows.HistorySummaryFlowTest do
     assert positions == Enum.sort(positions)
     assert has_element?(view, "#home-coach-note", "Two easy sessions left this week.")
 
-    # The week's window: today's session done, the rest of the 80 minutes left.
+    # The week: today's session done, then what is queued for the rest of it.
     assert has_element?(
              view,
              "#home-coach-panel #home-coach-week [data-status=done]",
              "Six-count"
            )
 
-    assert has_element?(view, "#home-coach-panel #home-coach-week [data-status=left]")
+    assert has_element?(view, "#home-coach-panel #home-coach-week [data-status=planned]")
     assert has_element?(view, "#home-coach-week .coach-week-type.progress-key-six-count")
   end
 

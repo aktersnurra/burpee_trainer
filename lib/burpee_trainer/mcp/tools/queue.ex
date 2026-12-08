@@ -16,8 +16,10 @@ defmodule BurpeeTrainer.Mcp.Tools.GetQueue do
       "The athlete's queue of dated workouts from a day on (today when from is left out): " <>
         "each with its id, date, workout, who queued it (source coach or manual, and the " <>
         "agent), the reason, and its status: planned, done (with session_id), undone (the " <>
-        "athlete took it off; do not queue the same workout for that day again) or skipped. " <>
-        "Home shows the first planned item dated today or later."
+        "athlete picked another workout in its place) or skipped. " <>
+        "Home shows the first planned item dated today or later; a planned item from a past " <>
+        "day is yours to skip (skip_queue_item). When you mention a queued workout, link " <>
+        "to it as /w/<id> on the app's host, or /w/today for today's."
 
   def schema,
     do: Tool.object(%{"from" => %{"type" => "string", "description" => "ISO date"}}, [])
@@ -106,9 +108,9 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
   def description,
     do:
       "Queue a workout for a day; Home shows it with your name and your one-sentence " <>
-        "reason, and the athlete can undo it in one tap. Give a workout_id from the " <>
+        "reason; the athlete can pick another in its place. Give a workout_id from the " <>
         "library, or a new workout in create_workout's form. Read get_queue first and do " <>
-        "not queue again what the athlete undid for that day."
+        "not queue again what the athlete replaced for that day."
 
   def schema,
     do:
@@ -184,4 +186,39 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
   end
 
   defp plan_id(_scope, _args), do: {:error, "give workout_id or workout"}
+end
+
+defmodule BurpeeTrainer.Mcp.Tools.SkipQueueItem do
+  @moduledoc "MCP tool: the agent gives up a planned item, a missed day's for one."
+  @behaviour BurpeeTrainer.Coach.Tool
+  alias BurpeeTrainer.Coach.Tool
+  alias BurpeeTrainer.Home
+  alias BurpeeTrainer.Mcp.Tools.GetQueue
+  alias BurpeeTrainer.Queue
+
+  def name, do: "skip_queue_item"
+
+  def description,
+    do:
+      "Mark a planned queue item skipped: a missed day's, or one you are replacing. It stays " <>
+        "in the queue as skipped. To move a workout to another day, skip it and queue it " <>
+        "again with queue_workout. Only planned items can be skipped."
+
+  def schema, do: Tool.object(%{"id" => %{"type" => "integer", "minimum" => 1}}, ["id"])
+
+  def call(scope, %{"id" => id} = args, _) when is_integer(id) and map_size(args) == 1 do
+    case Queue.skip(scope, id) do
+      {:ok, item} ->
+        Home.broadcast_changed(scope)
+        {:ok, %{"item" => GetQueue.encode(scope, item)}}
+
+      {:error, %{code: :item_not_planned}} ->
+        {:error, "queue item #{id} is no longer planned; nothing changed"}
+
+      {:error, _} ->
+        {:error, "no queue item #{id} in the athlete's queue"}
+    end
+  end
+
+  def call(_, _, _), do: {:error, "skip_queue_item takes a queue item id"}
 end

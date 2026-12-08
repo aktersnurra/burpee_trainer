@@ -1,33 +1,49 @@
 defmodule BurpeeTrainer.Coach.AgentPrompt do
   @moduledoc "The planning rules, glossary and bounded scoped facts Claude coaches by (through MCP)."
-  alias BurpeeTrainer.Coach.{Progression, Tools}
+  alias BurpeeTrainer.Coach.Tools
   alias BurpeeTrainer.{Levels, Workouts}
   alias BurpeeTrainer.Workouts.{Fatigue, SetBreakdown}
 
-  # How the next session moves on from the last one of its type, designed or picked.
-  @progression "The progression decision in context is authoritative: follow its action and " <>
-                 "min_reps_per_20/max_reps_per_20 range as well as the rep ceiling. " <>
-                 "It derives repeat, progress or ease from comparable completed sessions, " <>
-                 "feedback and fatigue. Missing feedback is not evidence of an easy session. " <>
-                 "Arrange sets and explain the evidence; do not invent a different progression " <>
-                 "decision. Keep the full slot duration. Shorter rests at unchanged reps and " <>
-                 "duration are not greater density. A missed maintenance week alone is not " <>
-                 "evidence of lost capacity. When their feedback names a recent limiter " <>
-                 "(legs, upper body, breathing or the whole body), arrange the sets to spare " <>
-                 "it with shorter sets and fuller recovery inside the same reps and duration."
+  # The owner's training rules. The app computes none of them: it reports the facts
+  # (sessions, the week's minutes, the queue) and the coach applies the rules.
+  @week_rules "The week: its minutes target is weekly_target_sec (80 minutes; less in the " <>
+                "week they signed up). A session is 20 minutes unless there is a reason. " <>
+                "Give the next session to the burpee type with less time so far this week; " <>
+                "that is a preference, not a quota. On Saturday or Sunday with 40 minutes or " <>
+                "more still left, catch up: share what is left in 20-minute blocks over the " <>
+                "weekend days remaining, the larger share first. A missed day's item stays " <>
+                "planned and hidden: skip it (skip_queue_item) and queue what fits now."
+
+  @progression "Progression, from their last two comparable sessions of the type in the " <>
+                 "last eight weeks, as reps per 20 minutes. None: find a steady starting " <>
+                 "pace. They fell behind late in the last one: repeat its planned reps, or " <>
+                 "up to 5% fewer. They fell behind early or missed the target: ease to at " <>
+                 "most 90% of what they did. The window left after each set was running " <>
+                 "out (the last set had under a quarter of its rest left on a shrinking " <>
+                 "trend, or runs_out_at_set falls inside the workout): repeat. Two " <>
+                 "successful sessions at the same reps, a day or more apart: add 1 to 5 " <>
+                 "reps, or up to 8 when every set kept half its rest. Otherwise repeat. " <>
+                 "Missing feedback is not evidence of an easy session. Shorter rests at " <>
+                 "unchanged reps and duration are not greater density. A missed " <>
+                 "maintenance week alone is not evidence of lost capacity. When their " <>
+                 "feedback names a recent limiter (legs, upper body, breathing or the " <>
+                 "whole body), arrange the sets to spare it with shorter sets and fuller " <>
+                 "recovery inside the same reps and duration."
 
   @planner_task """
   Plan the athlete's sessions with queue_workout, one dated workout at a time; read get_queue \
-  first and leave alone what they undid. Prefer a saved or built-in workout \
-  that fits (its workout_id); otherwise design one (its workout). Base it on their recent \
+  first and leave alone what they replaced by hand. Prefer a saved or built-in workout \
+  that fits (its workout_id); otherwise design one (its workout). #{@week_rules} Base it on their recent \
   sessions of this burpee type: stay near the reps they have been doing, and go easier only \
   when their feedback, fatigue or memory gives a reason. A level that lapsed from missed weeks is no \
   reason; they still have the fitness. Never go more than 10% above their best 20-minute reps \
   for this type in the last eight weeks, whatever their level; only with no session of the \
   type in that time does the level after their current one cap it. For a session longer \
   than 20 minutes, compare its reps per 20 minutes with the landmarks and their recent \
-  sessions, fatigue counted: forty minutes holds one and a half times the reps of twenty. #{@progression} The rationale appears under the workout: one sentence in the voice above on why this session \
-  suits them now; why, not what, since the name, reps and minutes are shown above it. Finish with one sentence explaining your choice.
+  sessions, fatigue counted: forty minutes holds one and a half times the reps of twenty, an \
+  hour about 1.9 times, never two or three times. #{@progression} The app checks none of this; \
+  it is yours to hold. The reason appears under the workout: one sentence in the voice above on why this session \
+  suits them now; why, not what, since the name, reps and minutes are shown above it.
   """
 
   @context_glossary """
@@ -51,14 +67,8 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
   starting each set later. fade: \
   within_set is how much slower the end of a set was than its start, across_sets how much \
   slower the last sets were than the first (0.1 is 10%); pattern names which. \
-  slot: their next session, with its burpee_type and duration_sec; strategy catch_up means \
-  today's share of missed minutes across the remaining weekend days; completed_sec, remaining_sec and \
-  weekly_target_sec describe this week's training time. progression: the deterministic rate \
-  decision, its reason and evidence_ids; limits are reps per 20 minutes, not total reps \
-  in a longer session. slot_reps is that range as total reps for this slot, with the \
-  fatigue of a longer session counted: forty minutes holds one and a half times a \
-  twenty-minute session's reps, an hour about 1.9 times, never two or three times; plan \
-  within it. A null maximum means establish a baseline within the rep ceiling.
+  slot: this week, with completed_sec, remaining_sec and weekly_target_sec, today's date \
+  (slot_date) and home_state (workout_needed, done_today or week_complete).
   """
 
   @doc "The planning rules Claude coaches by."
@@ -75,7 +85,6 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
       goals: goals["goals"] |> Enum.take(20),
       current_level: Workouts.current_level(scope),
       slot: slot,
-      progression: slot && progression(scope, slot),
       recent_sessions: sessions |> Enum.take(10) |> Enum.map(&session_summary/1),
       landmarks:
         Enum.map(Levels.all_levels(), fn level ->
@@ -86,16 +95,6 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
           }
         end)
     }
-  end
-
-  # The decision, and its range as total reps for this slot so a longer one is never scaled
-  # by hand as if fatigue did not count.
-  defp progression(scope, slot) do
-    decision = Progression.for_type(scope, slot.burpee_type)
-
-    decision
-    |> Map.from_struct()
-    |> Map.put(:slot_reps, Progression.slot_reps(decision, slot.duration_sec))
   end
 
   defp session_summary(s) do

@@ -85,7 +85,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     free_form_session_fixture(user, %{duration_sec_actual: 1_200})
 
     {:ok, view, _} = live(conn, ~p"/")
-    assert has_element?(view, "#home-done-status", "Ask Claude how it went")
+    assert has_element?(view, ~s(#home-ask-agent[href^="https://claude.ai/new?q=Review+today"]))
     refute has_element?(view, "#home-coach-panel, #home-action")
 
     view |> element("#home-history-toggle") |> render_click()
@@ -258,7 +258,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
            )
 
     view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
-    assert has_element?(view, "#home-summary", plan.name)
+    assert has_element?(view, "#home-workout-name", plan.name)
     assert has_element?(view, "#home-alternatives-panel[hidden]")
     assert Repo.aggregate(WorkoutSession, :count) == 0
     render_click(view, "open_chooser", %{})
@@ -272,7 +272,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
     # A video without a known count has no level, so it is not listed.
     refute has_element?(view, "#home-alternative-video-#{unknown.id}")
-    assert has_element?(view, "#home-summary", plan.name)
+    assert has_element?(view, "#home-workout-name", plan.name)
     view |> element("#home-alternative-video-#{video.id}-select") |> render_click()
     session = Workouts.current_started_session(Scope.for_user(user))
     assert session.workout_video_id == video.id
@@ -341,7 +341,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-done-today")
     refute has_element?(view, "#home-week-complete")
     refute has_element?(view, "#home-action")
-    assert has_element?(view, "#home-result-actual-seconds[data-duration-sec='4800']", "1:20:00")
     view = history_route(conn, view)
     assert has_element?(view, "#home-history-trend")
     # A point opens its session under the chart: the row has the numbers.
@@ -635,20 +634,10 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
       )
 
     {:ok, view, _} = live(conn, ~p"/")
-    refute has_element?(view, "#home-done-today .home-state-label")
-    assert has_element?(view, "#home-done-today h1", "Evening sets")
-    refute has_element?(view, "#home-done-today h1", "Workout saved")
-    assert has_element?(view, "#home-today-session-meta", "15:00 · 7 reps")
-    # The mood you just chose is not echoed back.
-    refute has_element?(view, "#home-today-mood")
-
-    assert has_element?(
-             view,
-             "#home-result-actual-seconds[data-duration-sec='1500']",
-             "25:00 · 27 reps"
-           )
-
-    refute has_element?(view, "#home-result-sessions, #home-result-history")
+    assert has_element?(view, "#home-done-today h1", "Done for today")
+    # How it went is the coach's to say: Home shows no result.
+    refute has_element?(view, "#home-done-today", "Evening sets")
+    refute has_element?(view, "#home-done-today", "reps")
     refute has_element?(view, "#home-action, #home-other-workouts")
 
     view = history_route(conn, view)

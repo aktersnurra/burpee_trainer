@@ -281,20 +281,24 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
     assert {:ok, %{"items" => []}} = call(scope, "get_queue", %{"from" => "2026-12-01"})
   end
 
-  test "get_queue shows what the athlete undid", %{scope: scope} do
+  test "skip_queue_item skips a planned item once and tells an open Home", %{scope: scope} do
     {:ok, %{"workout" => %{"id" => id}}} = call(scope, "create_workout", ten_by_fifteen())
 
     {:ok, %{"item" => %{"id" => item_id}}} =
       call(scope, "queue_workout", %{
-        "date" => "2026-12-09",
+        "date" => "2026-12-01",
         "workout_id" => id,
         "reason" => "Your last two sessions held pace to the end."
       })
 
-    {:ok, _} = BurpeeTrainer.Queue.undo(scope, item_id)
+    BurpeeTrainer.Home.subscribe(scope)
 
-    assert {:ok, %{"items" => [%{"id" => ^item_id, "status" => "undone"}]}} =
-             call(scope, "get_queue", %{"from" => "2026-12-01"})
+    assert {:ok, %{"item" => %{"id" => ^item_id, "status" => "skipped"}}} =
+             call(scope, "skip_queue_item", %{"id" => item_id})
+
+    assert_receive :home_changed
+    assert {:error, _} = call(scope, "skip_queue_item", %{"id" => item_id})
+    assert {:error, _} = call(scope, "skip_queue_item", %{"id" => item_id + 1_000})
   end
 
   test "built-in and other users' workouts cannot be edited or archived", %{scope: scope} do

@@ -1,8 +1,8 @@
 defmodule BurpeeTrainer.Queue do
   @moduledoc """
   The owner's queue of dated workouts. An agent or the owner schedules an item; it stays
-  planned until its session is saved, the owner undoes it, or the agent skips it. Nothing
-  is deleted, so the agent sees what was rejected.
+  planned until its session is saved, a later pick by hand replaces it (undone), or the
+  agent skips it. Nothing is deleted, so the agent sees what was replaced.
 
   A day holds one workout picked by hand: picking another undoes the earlier pick. Within a
   day the item scheduled last comes first, so a pick by hand goes ahead of the coach's.
@@ -79,18 +79,6 @@ defmodule BurpeeTrainer.Queue do
     |> Enum.map(&item/1)
   end
 
-  @doc "The agent that queued most recently, if any ever did."
-  @spec latest_agent(Scope.t()) :: String.t() | nil
-  def latest_agent(%Scope{user: %User{id: user_id}}) do
-    Repo.one(
-      from q in __MODULE__,
-        where: q.user_id == ^user_id and q.source == :coach,
-        order_by: [desc: q.id],
-        limit: 1,
-        select: q.agent
-    )
-  end
-
   @doc """
   Starts a planned item's workout. The item holds the session from here on; saving the
   session makes the item done (`complete_for_session/1`).
@@ -163,16 +151,21 @@ defmodule BurpeeTrainer.Queue do
     )
   end
 
-  @spec undo(Scope.t(), pos_integer()) :: {:ok, Item.t()} | {:error, Error.t()}
-  def undo(%Scope{user: %User{id: user_id}}, id) when is_integer(id) do
-    planned = from q in __MODULE__, where: q.id == ^id and q.user_id == ^user_id
+  @doc "The agent gives up a planned item, a missed day's for one; it stays as skipped."
+  @spec skip(Scope.t(), pos_integer()) :: {:ok, Item.t()} | {:error, Error.t()}
+  def skip(%Scope{} = scope, id) when is_integer(id), do: settle(scope, id, :skipped)
 
-    case Repo.update_all(where(planned, status: :planned), set: [status: :undone]) do
+  defp settle(%Scope{user: %User{id: user_id}}, id, status) do
+    owned = from q in __MODULE__, where: q.id == ^id and q.user_id == ^user_id
+
+    case Repo.update_all(where(owned, status: :planned),
+           set: [status: status, session_id: nil]
+         ) do
       {1, _} ->
-        {:ok, planned |> Repo.one!() |> item()}
+        {:ok, owned |> Repo.one!() |> item()}
 
       {0, _} ->
-        case Repo.one(planned) do
+        case Repo.one(owned) do
           nil -> {:error, Error.new(:item_not_found, %{id: id})}
           row -> {:error, Error.new(:item_not_planned, %{id: id, status: item(row).status})}
         end

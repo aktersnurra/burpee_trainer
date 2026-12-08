@@ -26,7 +26,7 @@ defmodule BurpeeTrainerWeb.Flows.OwnershipFlowTest do
 
     owner_item = queue_fixture(owner, foreign)
 
-    assert {:error, _} = BurpeeTrainer.Queue.undo(Scope.for_user(attacker), owner_item.id)
+    assert {:error, _} = BurpeeTrainer.Queue.skip(Scope.for_user(attacker), owner_item.id)
 
     assert {:error, _} =
              BurpeeTrainer.Queue.start(

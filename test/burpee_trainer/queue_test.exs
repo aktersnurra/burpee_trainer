@@ -89,36 +89,36 @@ defmodule BurpeeTrainer.QueueTest do
     assert [%Item{status: :planned}] = Queue.planned_from(scope, @today)
   end
 
-  test "an undone item cannot be started, nor another user's", %{scope: scope, plan: plan} do
+  test "a skipped item cannot be started, nor another user's", %{scope: scope, plan: plan} do
     {:ok, item} = Queue.schedule(scope, coach_draft(plan, @today))
 
     assert {:error, %Error{code: :item_not_found}} =
              Queue.start(scope_fixture(), item.id, Ecto.UUID.generate())
 
-    {:ok, _} = Queue.undo(scope, item.id)
+    {:ok, _} = Queue.skip(scope, item.id)
 
     assert {:error, %Error{code: :item_not_planned}} =
              Queue.start(scope, item.id, Ecto.UUID.generate())
   end
 
-  test "undo keeps the item as undone and takes it off the planned list",
+  test "the agent skips a planned item; a skipped or done item is not skipped again",
        %{scope: scope, plan: plan} do
-    {:ok, item} = Queue.schedule(scope, coach_draft(plan, @today))
+    {:ok, item} = Queue.schedule(scope, coach_draft(plan, ~D[2026-12-06]))
 
-    assert {:ok, %Item{status: :undone, id: id}} = Queue.undo(scope, item.id)
-    assert id == item.id
-    assert Queue.planned_from(scope, @today) == []
+    assert {:ok, %Item{status: :skipped}} = Queue.skip(scope, item.id)
 
-    assert {:error, %Error{code: :item_not_planned, context: %{status: :undone}}} =
-             Queue.undo(scope, item.id)
+    assert {:error, %Error{code: :item_not_planned, context: %{status: :skipped}}} =
+             Queue.skip(scope, item.id)
+
+    assert {:error, %Error{code: :item_not_found}} = Queue.skip(scope_fixture(), item.id)
   end
 
-  test "another user can neither see nor undo an item", %{scope: scope, plan: plan} do
+  test "another user can neither see nor skip an item", %{scope: scope, plan: plan} do
     {:ok, item} = Queue.schedule(scope, coach_draft(plan, @today))
     other = scope_fixture()
 
     assert Queue.planned_from(other, @today) == []
-    assert {:error, %Error{code: :item_not_found}} = Queue.undo(other, item.id)
+    assert {:error, %Error{code: :item_not_found}} = Queue.skip(other, item.id)
     assert Queue.planned_from(scope, @today) == [item]
   end
 

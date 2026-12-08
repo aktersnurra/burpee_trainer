@@ -29,34 +29,19 @@ defmodule BurpeeTrainer.Coach.CatalogTest do
     assert Enum.map(Catalog.order_videos(videos, :level_1b), & &1.id) == [1, 2, 3, 4]
   end
 
-  test "omitted plans use all deterministic tie breakers" do
+  test "plans order nearest the athlete's level, then by case-insensitive name and ID" do
     plans =
-      for {id, type, duration, reps, name} <- [
-            {6, :navy_seal, 1200, 40, "A"},
-            {5, :six_count, 1300, 100, "A"},
-            {4, :six_count, 1200, 150, "A"},
-            {3, :six_count, 1200, 100, "B"},
-            {2, :six_count, 1200, 100, "a"},
-            {1, :six_count, 1200, 100, "A"}
-          ] do
+      for {id, reps, name} <- [{4, 150, "A"}, {3, 100, "B"}, {2, 100, "a"}, {1, 100, "A"}] do
         %WorkoutPlan{
           id: id,
-          burpee_type: type,
-          target_duration_sec: duration,
+          burpee_type: :six_count,
+          target_duration_sec: 1200,
           target_reps: reps,
           name: name
         }
       end
 
-    assert Enum.map(
-             Catalog.order_plans(
-               plans,
-               [],
-               %{burpee_type: :six_count, duration_sec: 1200},
-               :level_1c
-             ),
-             & &1.id
-           ) == [1, 2, 3, 4, 5, 6]
+    assert Enum.map(Catalog.order_plans(plans, :level_1c), & &1.id) == [1, 2, 3, 4]
   end
 
   test "unknown video exclusion and plan levels" do
@@ -91,27 +76,5 @@ defmodule BurpeeTrainer.Coach.CatalogTest do
     easy = %WorkoutPlan{burpee_type: :six_count, target_reps: 10, target_duration_sec: 1200}
     hard = %WorkoutPlan{burpee_type: :six_count, target_reps: 400, target_duration_sec: 1200}
     assert Catalog.filter([easy, hard], filters, &Catalog.plan_level/1) == [hard]
-  end
-
-  test "the coach's ranking leads, unknown and repeated IDs dropped" do
-    plans =
-      for {id, type, reps} <- [{1, :six_count, 100}, {2, :navy_seal, 40}, {3, :six_count, 150}],
-          do: %WorkoutPlan{
-            id: id,
-            name: "Plan #{id}",
-            burpee_type: type,
-            target_reps: reps,
-            target_duration_sec: 1200
-          }
-
-    ranked =
-      Catalog.order_plans(
-        plans,
-        [2, 3, 2, 999],
-        %{burpee_type: :six_count, duration_sec: 1200},
-        :level_1c
-      )
-
-    assert Enum.map(ranked, & &1.id) == [2, 3, 1]
   end
 end

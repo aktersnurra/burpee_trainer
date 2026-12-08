@@ -10,6 +10,10 @@ defmodule BurpeeTrainer.Coach.Endurance do
   @twenty_minutes_sec 1_200
   @exponent :math.log2(1.5)
 
+  @doc "The reps of the twenty-minute session that `reps` in `duration_sec` is as good as."
+  @spec twenty_minute_reps(non_neg_integer(), pos_integer()) :: non_neg_integer()
+  def twenty_minute_reps(reps, duration_sec), do: floor(reps / factor(duration_sec))
+
   @doc "The reps of a twenty-minute session that `duration_sec` holds, as a multiple."
   @spec factor(pos_integer()) :: float()
   def factor(duration_sec) when duration_sec <= @twenty_minutes_sec, do: 1.0

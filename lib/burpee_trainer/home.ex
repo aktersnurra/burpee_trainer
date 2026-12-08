@@ -25,9 +25,8 @@ defmodule BurpeeTrainer.Home do
        %Facts{
          slot: slot,
          started_session: Workouts.current_started_session(scope),
-         next: next(scope, slot.slot_date),
-         results: results,
-         agent: Queue.latest_agent(scope)
+         next: scope |> planned(slot.slot_date) |> List.first(),
+         results: results
        }}
     else
       {:error, _reason} -> {:error, :invalid_timezone}
@@ -37,16 +36,15 @@ defmodule BurpeeTrainer.Home do
   @spec state(Facts.t()) :: State.t()
   defdelegate state(facts), to: State, as: :derive
 
-  # The first planned item whose workout can still be started; an archived one is passed over.
-  defp next(scope, today) do
-    scope
-    |> Queue.planned_from(today)
-    |> Enum.find_value(fn item ->
-      case workout(scope, item.workout) do
-        nil -> nil
-        workout -> %Next{item: item, workout: workout}
-      end
-    end)
+  @doc """
+  The planned items dated `today` or later, in Home's order, each with its workout. An item
+  whose workout can no longer be started (archived, say) is passed over.
+  """
+  @spec planned(Scope.t(), Date.t()) :: [Next.t()]
+  def planned(%Scope{} = scope, %Date{} = today) do
+    for item <- Queue.planned_from(scope, today),
+        workout = workout(scope, item.workout),
+        do: %Next{item: item, workout: workout}
   end
 
   defp workout(scope, {:plan, id}) do

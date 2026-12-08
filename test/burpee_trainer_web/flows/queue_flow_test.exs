@@ -41,24 +41,30 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     refute result["isError"]
   end
 
-  test "an empty queue is the library; what Claude queues shows on an open Home with its reason; Undo takes it off",
+  test "an empty queue is the library; what Claude queues shows on an open Home with its reason, Swap and Edit",
        %{conn: conn, scope: scope, plan: plan, today: today} do
     {:ok, home, _} = live(conn, ~p"/")
-    assert has_element?(home, "#home-page[data-home-state=library] #home-title-action")
+    # Nothing planned: Home is the library itself, with no drawer to open first.
+    assert has_element?(
+             home,
+             "#home-page[data-home-state=library] #home-library #home-alternatives"
+           )
+
+    assert has_element?(home, "#home-alternative-plan-#{plan.id}-select")
     refute has_element?(home, "#home-action")
 
     queue_over_mcp(scope, plan, today, "Shorter sets after a tough week.")
 
-    assert has_element?(home, "#home-page[data-home-state=planned] #home-summary", plan.name)
+    assert has_element?(home, "#home-page[data-home-state=planned] #home-workout-name", plan.name)
     assert has_element?(home, "#home-queue-agent", "Claude")
     assert has_element?(home, "#home-queue-reason", "Shorter sets after a tough week.")
     assert has_element?(home, "#home-next-day", "Today")
-    assert has_element?(home, "#home-undo[aria-label]")
+    assert has_element?(home, "#home-swap[aria-label]")
 
-    home |> element("#home-undo") |> render_click()
-
-    assert has_element?(home, "#home-page[data-home-state=library]")
-    assert [%{status: :undone}] = Queue.items_from(scope, today)
+    assert has_element?(
+             home,
+             ~s(#home-edit[aria-label][href^="https://claude.ai/new?q=Edit+the+burpee+workout+queued+for+today"])
+           )
   end
 
   test "starting the queued workout and saving it makes the item done and Home points to the coach",
@@ -81,9 +87,78 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     assert [%{status: {:done, done}}] = Queue.items_from(scope, today)
     assert done == session.id
 
+    queue_over_mcp(scope, plan, Date.add(today, 1), "An easy one to follow.")
+
     {:ok, home, _} = live(conn, ~p"/")
-    assert has_element?(home, "#home-done-status", "Ask Claude how it went")
+
+    assert has_element?(home, "#home-done-today h1", "Done for today")
+
+    assert has_element?(
+             home,
+             ~s(#home-ask-agent[href*="session+#{session.id}"]),
+             "Ask Claude how it went"
+           )
+
+    assert has_element?(home, "#home-done-next", "Tomorrow, #{plan.name}")
     refute has_element?(home, "#home-action")
+  end
+
+  test "a trained day names the next later day's workout even while one is still planned for today",
+       %{conn: conn, scope: scope, plan: plan, today: today} do
+    queue_over_mcp(scope, plan, today, "Shorter sets after a tough week.")
+    {:ok, home, _} = live(conn, ~p"/")
+    home |> element("#home-action") |> render_click()
+    session = Workouts.current_started_session(scope)
+
+    {:ok, _} =
+      Workouts.complete_session(
+        scope,
+        session.id,
+        %{"burpee_count_actual" => 30, "duration_sec_actual" => 1200},
+        :timed
+      )
+
+    queue_over_mcp(scope, plan, today, "A second one, if you want it.")
+    queue_over_mcp(scope, plan, Date.add(today, 1), "An easy one to follow.")
+
+    {:ok, home, _} = live(conn, ~p"/")
+
+    assert has_element?(home, "#home-done-next", "Tomorrow")
+  end
+
+  test "the agent's links open the runner: today's item, an item by id, and a session in progress",
+       %{conn: conn, scope: scope, plan: plan, today: today} do
+    # Nothing planned for today: the link opens Home.
+    assert redirected_to(get(conn, ~p"/w/today")) == ~p"/"
+
+    queue_over_mcp(scope, plan, Date.add(today, 1), "Tomorrow's.")
+    [tomorrow] = Queue.planned_from(scope, today)
+    assert redirected_to(get(conn, ~p"/w/today")) == ~p"/"
+
+    queue_over_mcp(scope, plan, today, "Today's.")
+    to = redirected_to(get(conn, ~p"/w/today"))
+    session = Workouts.current_started_session(scope)
+    assert to == ~p"/session/#{session.id}"
+
+    # A session in progress is resumed, not replaced, whichever link is opened.
+    assert redirected_to(get(conn, ~p"/w/#{tomorrow.id}")) == to
+    assert redirected_to(get(conn, ~p"/w/today")) == to
+    assert BurpeeTrainer.Repo.aggregate(BurpeeTrainer.Workouts.WorkoutSession, :count) == 1
+  end
+
+  test "a link to another user's item, or to nothing, opens Home and starts nothing", %{
+    conn: conn,
+    scope: scope
+  } do
+    other = scope_fixture()
+    theirs = queue_fixture(other.user, plan_fixture(other.user))
+
+    for path <- [~p"/w/#{theirs.id}", ~p"/w/not-a-number", ~p"/w/999999"] do
+      assert redirected_to(get(conn, path)) == ~p"/"
+    end
+
+    assert Workouts.current_started_session(scope) == nil
+    assert Workouts.current_started_session(other) == nil
   end
 
   test "a workout queued for a later day shows with its day", %{

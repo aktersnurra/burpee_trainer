@@ -82,7 +82,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert has_element?(view, "#home-done-today")
     delete_completion(view, saved)
     close_history(view)
-    assert has_element?(view, "#home-page[data-home-state=library] #home-title-action")
+    assert has_element?(view, "#home-page[data-home-state=library] #home-library")
     assert Workouts.list_sessions(Scope.for_user(user)) == []
   end
 

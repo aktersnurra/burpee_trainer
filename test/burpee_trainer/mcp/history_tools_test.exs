@@ -190,7 +190,7 @@ defmodule BurpeeTrainer.Mcp.HistoryToolsTest do
   end
 
   describe "get_week" do
-    test "the week's minutes, what is done and left, the streak and the level",
+    test "the week's minutes, what is done, the streak and the level",
          %{user: user, scope: scope} do
       logged(user, 0, %{
         burpee_type: "six_count",

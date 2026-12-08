@@ -3,14 +3,13 @@ defmodule BurpeeTrainer.Home.Facts do
 
   alias BurpeeTrainer.Home.Next
 
-  @enforce_keys [:slot, :started_session, :next, :results, :agent]
+  @enforce_keys [:slot, :started_session, :next, :results]
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
           slot: map(),
           started_session: map() | nil,
           next: Next.t() | nil,
-          results: map(),
-          agent: String.t() | nil
+          results: map()
         }
 end

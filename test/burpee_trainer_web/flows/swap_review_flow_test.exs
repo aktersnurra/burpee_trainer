@@ -16,7 +16,7 @@ defmodule BurpeeTrainerWeb.Flows.SwapReviewFlowTest do
 
     view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
 
-    assert has_element?(view, "#home-summary", plan.name)
+    assert has_element?(view, "#home-workout-name", plan.name)
     refute has_element?(view, "#home-queue-reason")
     assert has_element?(view, "#home-alternatives-panel[hidden]")
     assert Repo.aggregate(WorkoutSession, :count) == 0

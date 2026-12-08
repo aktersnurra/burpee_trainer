@@ -199,7 +199,7 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
   defp card_name(socket) do
     render_component(&HomeLive.render/1, socket.assigns)
     |> LazyHTML.from_fragment()
-    |> LazyHTML.query("#home-summary .home-workout-name")
+    |> LazyHTML.query("#home-workout-name")
     |> LazyHTML.text()
     |> String.trim()
   end

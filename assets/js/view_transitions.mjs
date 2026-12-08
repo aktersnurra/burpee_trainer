@@ -15,7 +15,7 @@
 // page simply updates.
 const PENDING_MS = 1000;
 export const TITLE_NAME = "workout-title";
-export const HOME_TITLE = "#home-summary .home-workout-name";
+export const HOME_TITLE = "#home-workout-name";
 
 export function viewTransitions(doc = document, win = window) {
   let pending = null;

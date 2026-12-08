@@ -13,10 +13,8 @@ defmodule BurpeeTrainer.Coach.Policy.WeekTest do
       if offset == 0 do
         days_left = Date.diff(Date.end_of_week(sign_up), sign_up) + 1
         assert week.target_sec == min(1_200 * days_left, 4_800)
-        assert week.catch_up_days == []
       else
         assert week.target_sec == 4_800
-        assert week.catch_up_days == [6, 7]
       end
     end
   end

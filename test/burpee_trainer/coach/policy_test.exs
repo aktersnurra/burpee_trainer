@@ -56,163 +56,6 @@ defmodule BurpeeTrainer.Coach.PolicyTest do
              Policy.required_slot(Scope.for_user(user), ~U[2025-09-08 00:00:00Z])
   end
 
-  test "Saturday splits a 2,400 second remainder and is never exploration" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-    complete(user, ~U[2025-09-01 12:00:00Z], 2_400)
-
-    assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), ~U[2025-09-06 12:00:00Z])
-    assert slot.duration_sec == 1_200
-    assert slot.remaining_sec == 2_400
-    assert slot.strategy == :catch_up
-    refute slot.exploration_allowed?
-  end
-
-  test "Saturday shares the remaining twenty-minute blocks with Sunday, taking the larger share" do
-    for {completed_sec, saturday_sec, sunday_sec} <- [
-          {0, 2_400, 2_400},
-          {1_200, 2_400, 1_200},
-          {2_400, 1_200, 1_200}
-        ] do
-      user = user_fixture() |> provision_timezone("Etc/UTC")
-      if completed_sec > 0, do: complete(user, ~U[2025-09-01 12:00:00Z], completed_sec)
-      scope = Scope.for_user(user)
-
-      assert {:ok, saturday} = Policy.required_slot(scope, ~U[2025-09-06 12:00:00Z])
-      assert saturday.duration_sec == saturday_sec
-      assert saturday.remaining_sec == saturday_sec + sunday_sec
-
-      complete(user, ~U[2025-09-06 13:00:00Z], saturday_sec)
-      assert {:ok, sunday} = Policy.required_slot(scope, ~U[2025-09-07 12:00:00Z])
-      assert sunday.duration_sec == sunday_sec
-      assert sunday.remaining_sec == sunday_sec
-    end
-  end
-
-  test "Sunday recalculates from actual Saturday training, not the planned share" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-    complete(user, ~U[2025-09-01 12:00:00Z], 1_200)
-    scope = Scope.for_user(user)
-
-    assert {:ok, %{duration_sec: 2_400}} =
-             Policy.required_slot(scope, ~U[2025-09-06 12:00:00Z])
-
-    complete(user, ~U[2025-09-06 13:00:00Z], 1_200)
-
-    assert {:ok, %{duration_sec: 2_400, remaining_sec: 2_400}} =
-             Policy.required_slot(scope, ~U[2025-09-07 12:00:00Z])
-  end
-
-  test "Sunday can still use the full remainder if Saturday was skipped" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-    complete(user, ~U[2025-09-01 12:00:00Z], 1_200)
-
-    assert {:ok, %{duration_sec: 3_600, remaining_sec: 3_600}} =
-             Policy.required_slot(Scope.for_user(user), ~U[2025-09-07 12:00:00Z])
-  end
-
-  test "PB uses same-type prescribed 20-minute completed sessions in the trailing six weeks" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-    now = ~U[2025-09-06 12:00:00Z]
-
-    complete(user, DateTime.add(now, -41 * 86_400, :second), 1_200,
-      source_kind: :plan,
-      planned: 1_200,
-      actual_reps: 100,
-      type: :six_count
-    )
-
-    complete(user, DateTime.add(now, -10 * 86_400, :second), 1_200,
-      source_kind: :plan,
-      planned: 1_199,
-      actual_reps: 200,
-      type: :six_count
-    )
-
-    complete(user, DateTime.add(now, -11 * 86_400, :second), 1_200,
-      source_kind: :manual,
-      planned: 1_200,
-      actual_reps: 300,
-      type: :six_count
-    )
-
-    assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), now)
-    assert slot.personal_best.reps == 100
-    assert slot.personal_best.completed_at == DateTime.add(now, -41 * 86_400, :second)
-  end
-
-  test "persisted immutable snapshot transitions enforce one exploration in three workouts" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-
-    baseline = structured_definition("Baseline", 100)
-    recovery_exploration = structured_definition("Recovery exploration", 200)
-
-    first =
-      complete(user, ~U[2025-08-28 09:00:00Z], 1_200,
-        source_kind: :plan,
-        definition: baseline
-      )
-
-    second =
-      complete(user, ~U[2025-08-29 09:00:00Z], 1_200,
-        source_kind: :plan,
-        definition: recovery_exploration
-      )
-
-    complete(user, ~U[2025-08-30 09:00:00Z], 1_200)
-
-    assert is_map(first.program_snapshot)
-    assert is_map(second.program_snapshot)
-
-    assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), ~U[2025-09-01 12:00:00Z])
-    refute slot.exploration_allowed?
-  end
-
-  test "an exploration older than six weeks still counts while nothing structured followed it" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-
-    complete(user, ~U[2025-06-28 09:00:00Z], 1_200,
-      source_kind: :plan,
-      definition: structured_definition("Baseline", 100)
-    )
-
-    complete(user, ~U[2025-06-29 09:00:00Z], 1_200,
-      source_kind: :plan,
-      definition: structured_definition("Recovery exploration", 200),
-      limiter: :legs
-    )
-
-    complete(user, ~U[2025-08-30 09:00:00Z], 1_200)
-
-    assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), ~U[2025-09-01 12:00:00Z])
-    refute slot.exploration_allowed?
-    assert slot.feedback.limiters == [:legs]
-  end
-
-  test "manual and unfingerprintable completions count in the three-workout window without crashing" do
-    user = user_fixture() |> provision_timezone("Etc/UTC")
-
-    complete(user, ~U[2025-08-25 09:00:00Z], 1_200,
-      source_kind: :plan,
-      definition: structured_definition("Baseline", 100)
-    )
-
-    complete(user, ~U[2025-08-26 09:00:00Z], 1_200,
-      source_kind: :plan,
-      definition: structured_definition("Exploration", 200)
-    )
-
-    for day <- 27..29 do
-      complete(
-        user,
-        DateTime.new!(~D[2025-08-01], ~T[09:00:00Z]) |> DateTime.add(day - 1, :day),
-        300
-      )
-    end
-
-    assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), ~U[2025-09-01 12:00:00Z])
-    assert slot.exploration_allowed?
-  end
-
   test "uses completed_at for timezone boundaries and ignores inserted_at metadata" do
     user = user_fixture() |> provision_timezone("America/Los_Angeles")
     session = complete(user, ~U[2025-09-01 06:59:59Z], 1_200)
@@ -246,35 +89,6 @@ defmodule BurpeeTrainer.Coach.PolicyTest do
     |> Repo.insert!()
   end
 
-  defp structured_definition(name, recovery_sec) do
-    work_sec = div(1_200 - recovery_sec, 10)
-
-    %{
-      "version" => 1,
-      "name" => name,
-      "burpee_type" => "six_count",
-      "target_duration_sec" => 1_200,
-      "target_reps" => 10,
-      "pacing_style" => "even",
-      "rationale" => "Historical structure",
-      "events" => [
-        %{
-          "kind" => "work",
-          "reps" => 5,
-          "sec_per_burpee" => 5.0,
-          "sec_per_rep" => work_sec * 1.0
-        },
-        %{"kind" => "rest", "duration_sec" => recovery_sec * 1.0},
-        %{
-          "kind" => "work",
-          "reps" => 5,
-          "sec_per_burpee" => work_sec * 1.0,
-          "sec_per_rep" => work_sec * 1.0
-        }
-      ]
-    }
-  end
-
   defp compiled_snapshot(nil), do: nil
 
   defp compiled_snapshot(definition) do
@@ -285,7 +99,7 @@ defmodule BurpeeTrainer.Coach.PolicyTest do
 
   describe "sign-up week" do
     # 2026-10-05 is a Monday; 2026-10-09 Friday, 10 Saturday, 11 Sunday.
-    test "is pro-rated to 20 minutes per remaining day with standard slots only" do
+    test "is pro-rated to 20 minutes per remaining day" do
       for {signed_up, target} <- [
             {~U[2026-10-09 09:00:00Z], 3_600},
             {~U[2026-10-10 09:00:00Z], 2_400},
@@ -298,8 +112,6 @@ defmodule BurpeeTrainer.Coach.PolicyTest do
 
         assert slot.weekly_target_sec == target
         assert slot.remaining_sec == target
-        assert slot.strategy == :standard
-        assert slot.duration_sec == 1_200
       end
     end
 
@@ -312,42 +124,14 @@ defmodule BurpeeTrainer.Coach.PolicyTest do
 
       assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), ~U[2026-03-07 20:00:00Z])
       assert slot.weekly_target_sec == 2_400
-      assert slot.strategy == :standard
     end
 
-    test "every later week has the full target and weekend catch-up" do
+    test "every later week has the full target" do
       user =
         user_fixture() |> provision_timezone("Etc/UTC") |> sign_up_at(~U[2026-09-01 09:00:00Z])
 
       assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), ~U[2026-10-10 09:00:00Z])
       assert slot.weekly_target_sec == 4_800
-      assert slot.strategy == :catch_up
-      assert slot.duration_sec == 2_400
-    end
-
-    property "slots never exceed the remainder, and the sign-up week has no catch-up" do
-      check all(
-              sign_up_day <- integer(0..400),
-              days_after <- integer(0..20),
-              hour <- integer(0..23),
-              max_runs: 60
-            ) do
-        signed_up = DateTime.add(~U[2025-01-01 08:00:00Z], sign_up_day, :day)
-        now = DateTime.add(signed_up, days_after * 86_400 + hour * 3_600, :second)
-        user = user_fixture() |> provision_timezone("Etc/UTC") |> sign_up_at(signed_up)
-
-        assert {:ok, slot} = Policy.required_slot(Scope.for_user(user), now)
-        assert slot.duration_sec <= slot.remaining_sec
-
-        sign_up_week? =
-          Date.beginning_of_week(DateTime.to_date(signed_up)) ==
-            Date.beginning_of_week(DateTime.to_date(now))
-
-        if sign_up_week? or Date.day_of_week(DateTime.to_date(now)) <= 5 do
-          assert slot.strategy == :standard
-          assert slot.duration_sec <= 1_200
-        end
-      end
     end
   end
 

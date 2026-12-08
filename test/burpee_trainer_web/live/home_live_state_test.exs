@@ -34,10 +34,10 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
     assert Repo.reload!(started) == started
   end
 
-  test "with nothing planned the one action opens the library" do
+  test "with nothing planned Home is the library" do
     user = user_fixture()
     socket = mount_home(user)
-    assert_primary(render_home(socket), "library", "choose", "home-title-action")
+    assert_primary(render_home(socket), "library", "choose", "home-library")
     assert socket.assigns.home_next == nil
   end
 

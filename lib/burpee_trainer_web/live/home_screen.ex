@@ -22,9 +22,6 @@ defmodule BurpeeTrainerWeb.HomeScreen do
 
         socket
         |> assign(
-          result_actual_seconds: Enum.sum_by(results.today, &(&1.duration_sec_actual || 0)),
-          result_today_reps: Enum.sum_by(results.today, &(&1.burpee_count_actual || 0)),
-          result_today_count: length(results.today),
           result_today_session: latest_today,
           result_reps: reps
         )
@@ -33,9 +30,6 @@ defmodule BurpeeTrainerWeb.HomeScreen do
       nil ->
         socket
         |> assign(
-          result_actual_seconds: nil,
-          result_today_reps: 0,
-          result_today_count: 0,
           result_today_session: nil,
           result_reps: %{six_count: 0, navy_seal: 0}
         )
@@ -57,14 +51,15 @@ defmodule BurpeeTrainerWeb.HomeScreen do
   defp state_tag({state, _}), do: state
   defp state_tag(state), do: state
 
-  slot(:inner_block, required: true)
+  defp ask_url(session) do
+    which = if session, do: " (session #{session.id} in the burpee trainer)", else: ""
 
-  defp done_title(assigns) do
-    ~H"""
-    <span id="home-done-summary" class="home-summary">
-      <span class="home-workout-name">{render_slot(@inner_block)}</span>
-    </span>
-    """
+    "https://claude.ai/new?" <>
+      URI.encode_query(%{
+        "q" =>
+          "Review today's burpee session#{which}. How did it go against the plan, " <>
+            "where did I fade, and what does that mean for my next workout?"
+      })
   end
 
   @doc "The Home screen: `HomeLive` calls it with its own assigns (see docs/ui.md)."
@@ -158,44 +153,34 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 </a>
               </section>
             <% {:done_today, _results} -> %>
-              <section
-                :if={@result_today_session}
-                id="home-done-today"
-                class="home-result"
-                data-expanded="true"
-              >
-                <h1 class="home-state-heading">
-                  <.done_title>
-                    {@result_today_session.display_name_snapshot ||
-                      Fmt.burpee_type(@result_today_session.burpee_type)}
-                  </.done_title>
-                </h1>
-                <p
-                  id={
-                    if(@result_today_count == 1,
-                      do: "home-result-actual-seconds",
-                      else: "home-today-session-meta"
-                    )
-                  }
-                  data-duration-sec={@result_today_session.duration_sec_actual}
-                  class="home-result-meta"
+              <%!-- The app keeps no analytics: how it went is the coach's to say. The link opens
+                   Claude on a new chat with the question already typed. --%>
+              <section id="home-done-today" class="home-result">
+                <p class="home-next-day">Today</p>
+                <h1 class="home-state-heading">Done for today</h1>
+                <a
+                  id="home-ask-agent"
+                  href={ask_url(@result_today_session)}
+                  target="_blank"
+                  rel="noopener"
+                  class="home-ask-agent"
                 >
-                  {Fmt.duration_sec(@result_today_session.duration_sec_actual)} · {@result_today_session.burpee_count_actual ||
-                    0} reps
-                </p>
-                <p
-                  :if={@result_today_count > 1}
-                  id="home-result-actual-seconds"
-                  data-duration-sec={@result_actual_seconds}
-                  class="home-result-meta"
-                >
-                  Today total · {Fmt.duration_sec(@result_actual_seconds)} · {@result_today_reps} reps
+                  <img
+                    src={~p"/images/agents/claude.png"}
+                    alt=""
+                    width="24"
+                    height="24"
+                    class="home-agent-icon"
+                  /> Ask Claude how it went <.icon name="hero-arrow-up-right" class="size-4" />
+                </a>
+                <p :if={@home_upcoming} id="home-done-next" class="home-done-next">
+                  <span class="home-done-next-label">Next</span>
+                  {HomeWorkoutComponents.day_name(
+                    @home_upcoming.item.scheduled_on,
+                    @slot.slot_date
+                  )}, {HomeWorkoutComponents.workout_name(@home_upcoming.workout)}
                 </p>
               </section>
-              <%!-- The app keeps no analytics: how it went is the coach's to say. --%>
-              <p id="home-done-status" class="home-result-insight home-result-status">
-                Done for today. Ask {@coach_agent || "your coach"} how it went.
-              </p>
             <% {:planned, _next} -> %>
               <HomeWorkoutComponents.workspace
                 expanded?={@expanded?}

@@ -8,6 +8,10 @@ defmodule BurpeeTrainerWeb.HomeChooser do
   alias BurpeeTrainer.Queue.Draft
   alias BurpeeTrainerWeb.{HomeWorkspace, HomeLive}
 
+  # With nothing planned the library is Home itself; there is no drawer to open.
+  def handle_event("open_chooser", _, %{assigns: %{home_next: nil}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("open_chooser", _, socket) do
     {:noreply,
      socket
@@ -172,7 +176,7 @@ defmodule BurpeeTrainerWeb.HomeChooser do
         :workouts ->
           source
           |> Catalog.filter(a.filters, &Catalog.plan_level/1)
-          |> Catalog.order_plans([], a.slot, a.current_level)
+          |> Catalog.order_plans(a.current_level)
           |> Enum.map(&alternative_item(&1, a.current_scope.user.id))
 
         :videos ->

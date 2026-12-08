@@ -12,15 +12,14 @@ defmodule BurpeeTrainerWeb.HomeFirstUseTest do
     {:ok, conn: init_test_session(conn, %{user_id: user.id}), user: user}
   end
 
-  test "a fresh user opens on the library: nothing is planned and one tap opens the workouts",
+  test "a fresh user opens on the library: nothing is planned and the workouts are there",
        %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "[data-home-state=library] [data-primary-action=choose]")
     refute has_element?(view, "#home-action")
 
-    render_click(view, "open_chooser", %{})
-    assert has_element?(view, "#home-alternatives", "Starter Six-Count")
+    assert has_element?(view, "#home-library #home-alternatives", "Starter Six-Count")
   end
 
   test "a stale delete in the normal chooser reports the failure in place", %{

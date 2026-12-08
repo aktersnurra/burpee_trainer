@@ -1,11 +1,11 @@
 defmodule BurpeeTrainerWeb.HomeCoach do
   @moduledoc """
-  What the coach left on Home once today's training is done: this week's window, the note
-  Claude wrote, and the goals it proposed, waiting on the owner.
+  The coach's part of Progress: this week's sessions and what is queued for the rest of it,
+  the note Claude wrote, and the goals it proposed, waiting on the owner.
   """
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
-  alias BurpeeTrainer.{Goals, WeekWindow}
+  alias BurpeeTrainer.{Goals, Home, WeekWindow}
 
   def initialize(socket) do
     socket
@@ -40,7 +40,26 @@ defmodule BurpeeTrainerWeb.HomeCoach do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # What is done this week and what is left of its target.
+  # What is done this week, then what is queued for the rest of it.
   defp week_window(_scope, nil), do: []
-  defp week_window(scope, slot), do: WeekWindow.this_week(scope, slot.weekly_target_sec)
+
+  defp week_window(scope, slot) do
+    week_end = Date.add(slot.week_start, 6)
+
+    planned =
+      for %{item: item, workout: workout} <- Home.planned(scope, slot.slot_date),
+          Date.compare(item.scheduled_on, week_end) != :gt do
+        %{
+          status: :planned,
+          burpee_type: workout.burpee_type,
+          scheduled_on: item.scheduled_on,
+          duration_sec: duration_sec(workout)
+        }
+      end
+
+    WeekWindow.this_week(scope) ++ Enum.sort_by(planned, & &1.scheduled_on, Date)
+  end
+
+  defp duration_sec(%{target_duration_sec: sec}), do: sec
+  defp duration_sec(%{duration_sec: sec}), do: sec
 end

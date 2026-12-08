@@ -50,7 +50,7 @@ defmodule BurpeeTrainerWeb.HomeCoachComponents do
   attr(:timezone, :string, required: true)
   attr(:arrived_at, :any, default: nil)
 
-  # This week's window as Progress's rows: what is done, then what is left, muted. Arriving
+  # This week as Progress's rows: what is done, then what is queued, muted. Arriving
   # from a save, that session's ✓ pops in.
   defp week_rows(assigns) do
     ~H"""
@@ -135,7 +135,7 @@ defmodule BurpeeTrainerWeb.HomeCoachComponents do
 
   defp arrived?(_item, _arrived_at), do: false
 
-  # Done: the day it was done and its minutes. Left: its minutes.
+  # Done: the day it was done and its minutes. Planned: the day it is queued for.
   defp week_when(%{status: :done, completed_at: at, duration_sec: sec}, timezone) do
     day =
       case DateTime.shift_zone(at, timezone) do
@@ -146,5 +146,6 @@ defmodule BurpeeTrainerWeb.HomeCoachComponents do
     "#{day} · #{div(sec, 60)} min"
   end
 
-  defp week_when(%{status: :left, duration_sec: sec}, _timezone), do: "#{div(sec, 60)} min to go"
+  defp week_when(%{status: :planned, scheduled_on: date, duration_sec: sec}, _timezone),
+    do: "#{Calendar.strftime(date, "%a")} · #{div(sec, 60)} min"
 end

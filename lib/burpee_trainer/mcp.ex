@@ -36,6 +36,7 @@ defmodule BurpeeTrainer.Mcp do
     Tools.DeleteSession,
     Tools.GetQueue,
     Tools.QueueWorkout,
+    Tools.SkipQueueItem,
     Tools.SetCoachNote
   ]
 

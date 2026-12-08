@@ -15,8 +15,7 @@ defmodule BurpeeTrainer.Home.StateTest do
         slot: %{home_state: home_state},
         started_session: started_id && %{id: started_id},
         next: next_id && %Next{item: %{id: next_id}, workout: %{id: next_id}},
-        results: %{today: [%{id: result_id}], week: []},
-        agent: nil
+        results: %{today: [%{id: result_id}], week: []}
       }
     end
   end

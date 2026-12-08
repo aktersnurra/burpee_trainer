@@ -24,7 +24,7 @@ defmodule BurpeeTrainer.HomeTest do
     assert Home.state(facts) == :library
   end
 
-  test "Home shows the first planned item from today on, with its workout and the agent" do
+  test "Home shows the first planned item from today on, with its workout" do
     scope = scope_fixture()
     plan = plan_fixture(scope.user)
     _missed = queue(scope, plan, ~D[2025-09-02])
@@ -34,7 +34,6 @@ defmodule BurpeeTrainer.HomeTest do
     assert {:ok, facts} = Home.facts(scope, @now)
     assert {:planned, %{item: ^today, workout: %{id: plan_id}}} = Home.state(facts)
     assert plan_id == plan.id
-    assert facts.agent == "Claude"
   end
 
   test "another user's queue is never Home's" do
@@ -44,7 +43,6 @@ defmodule BurpeeTrainer.HomeTest do
 
     assert {:ok, facts} = Home.facts(scope, @now)
     assert Home.state(facts) == :library
-    assert facts.agent == nil
   end
 
   test "an item whose workout was archived is passed over" do

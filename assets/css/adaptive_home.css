@@ -551,7 +551,7 @@
 .home-chooser-header h2 { font: 600 var(--text-display)/1.2 var(--font-sans); letter-spacing: -.02em; }
 .home-chooser-header button { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
 .home-loading-animation { width: 142px; height: 142px; border: 0; border-radius: 0; animation: none; object-fit: contain; }
-.home-state-heading { font: 400 var(--text-title)/1.12 var(--font-sans); letter-spacing: -.9px; }
+.home-state-heading { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
 .home-resume-action { display: inline-flex; align-items: center; gap: 10px; margin-top: 24px; border-bottom: 1px solid var(--ink); font-size: var(--text-body); }
 @media (hover: hover) { .home-resume-action:hover { color: var(--ink-soft); } }
 .home-history { max-width: 100%; margin: 0 auto; overflow: visible; }
@@ -662,33 +662,8 @@
 .history-coach-summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 0; color: var(--ink); font-size: var(--text-body); line-height: 1.5; text-decoration: none; }
 
 /* Approved title-led Home: stable actions, quiet inline authoring. */
-#home-ready-recommendation:has(.home-hero) {
-  margin-top: clamp(120px, calc(39svh - 110px), 280px);
-  transition: margin-top var(--motion-settle) var(--ease-out);
-}
-#home-ready-recommendation[data-expanded="true"]:has(.home-hero) { margin-top: 56px; }
 #home-ready-recommendation { max-width: 354px; }
-#home-ready-recommendation .home-hero { padding: 0; border: 0; text-align: center; }
-#home-ready-recommendation .home-workout-name { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
-#home-ready-recommendation .home-workout-totals { font-size: var(--text-body); }
-/* The structure as a sentence, under the totals, numbers aligned for a glance. */
-.home-shape { margin: 10px 0 0; color: var(--ink); font-size: var(--text-small); font-variant-numeric: tabular-nums; text-align: center; }
-#home-ready-recommendation .home-hero-main { display: block; }
-#home-ready-recommendation .home-summary { width: 100%; margin: 0; padding: 0; text-align: center; }
-#home-ready-recommendation .home-eyebrow { display: none; }
-/* Start is the one filled action in the centre; Edit, Switch and New open as quiet words
-   beneath it. The row takes no space while closed. */
-.home-workout-actions { display: grid; grid-template-columns: repeat(3, auto); grid-template-rows: auto 0px; justify-content: center; justify-items: center; column-gap: 4px; margin: 26px auto 18px; align-items: start; }
-.home-workout-actions[data-expanded="true"] { grid-template-rows: auto auto; }
-.home-workout-actions #home-action { grid-column: 2; grid-row: 1; }
-/* Camera and warmup flank play: on is ink, off is muted and struck through. */
-.home-workout-actions #home-start-camera { grid-column: 1; grid-row: 1; }
-.home-workout-actions #home-start-warmup { grid-column: 3; grid-row: 1; }
-.home-start-choice { position: relative; min-width: 44px; padding-inline: 14px; }
-.home-start-choice[aria-pressed="true"] { color: var(--ink); background: var(--color-base-200); }
-.home-start-choice[aria-pressed="false"]::after { content: ""; position: absolute; left: 50%; top: 50%; width: 24px; height: 1.5px; background: currentColor; transform: translate(-50%, -50%) rotate(-45deg); pointer-events: none; }
-.home-workout-actions #home-title-action { grid-column: 2; grid-row: 2; }
-.home-workout-actions #home-action { padding-inline: 36px; }
+a.home-text-action:focus-visible { outline: 2px solid var(--focus); }
 #home-ready-recommendation .home-expansion { transition: grid-template-rows var(--motion-settle) var(--ease-out), opacity var(--motion-settle) ease, visibility 0s linear var(--motion-settle); }
 #home-ready-recommendation .home-expansion[data-open="true"] { transition: grid-template-rows var(--motion-settle) var(--ease-out), opacity var(--motion-settle) ease var(--motion-stagger), visibility 0s; }
 
@@ -738,7 +713,6 @@
 :is(.adaptive-home) #home-inspection:has(.home-changed) { max-width: 648px; margin-inline: -4px; padding-inline: 4px; }
 
 /* A finished day reads like the workout did: centred in Home's column, at the hero's height. */
-#home-done-today { max-width: 354px; margin: clamp(65px, 12vh, 150px) auto 0; padding: 0; border: 0; text-align: center; }
 #home-done-today .home-result-meta { margin-top: 12px; color: var(--muted); font-size: var(--text-body); }
 .home-result-insight { max-width: 354px; margin: 20px auto 0; color: var(--ink); font-size: var(--text-body); line-height: 1.5; text-align: center; }
 /* Progress: the coach's look back at the history as the level's caption, then each type's
@@ -786,7 +760,6 @@ a.history-look-back:focus-visible { outline: 2px solid var(--focus); outline-off
 .progress-gauge-type.progress-key-six-count::before { border-color: var(--six); }
 .progress-gauge .progress-course-caption { margin-top: 12px; }
 /* With the coach open under it, the result sits higher. */
-#home-done-today[data-expanded="true"] { margin-top: 56px; }
 #home-done-today .home-summary { width: 100%; margin: 0; padding: 0; text-align: center; }
 #home-done-today .home-workout-name { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
 /* Actions are icons: a 44px target, the icon centred, the label for screen readers. */
@@ -832,8 +805,8 @@ a.history-look-back:focus-visible { outline: 2px solid var(--focus); outline-off
 .coach-week-type.progress-key-navy-seal::before { border-top-style: dashed; border-color: var(--seal-line); }
 .coach-week-when { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .coach-week-done-mark { color: var(--ink); }
-.adaptive-home .coach-week-left .coach-week-type { color: var(--muted); }
-.coach-week-left .coach-week-type::before { opacity: .5; }
+.adaptive-home .coach-week-planned .coach-week-type { color: var(--muted); }
+.coach-week-planned .coach-week-type::before { opacity: .5; }
 /* The coach's opener is the chat's first message, plain from the left like its replies. */
 .coach-chat { display: grid; gap: 24px; }
 .coach-opener { font-size: var(--text-body); line-height: 1.5; }
@@ -898,10 +871,7 @@ html[data-vt-hold] #home-alternatives-panel[hidden] { display: block !important;
 }
 
 /* The drawer, Edit and New, one tap each, in a row under the opened workout's sets. */
-.home-corner { display: flex; justify-content: center; gap: 8px; padding-top: 20px; }
 /* Swap, Edit and New wear the start toggles' pill, so the controls round play read as one set. */
-.home-corner .home-corner-action { width: auto; min-width: 44px; padding-inline: 14px; border-radius: 999px; background: var(--color-base-200); color: var(--ink); }
-@media (hover: hover) { .home-corner .home-corner-action:hover { background: var(--color-base-300); } }
 
 /* One icon button everywhere: 44px, plain and muted, filled on hover, pressed in on a tap. */
 .home-corner-action, .home-chooser-header button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; transition: background var(--motion-quick) ease, color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }
@@ -1041,3 +1011,46 @@ html[data-vt="back"]::view-transition-new(root) { animation-name: vt-in-left; }
 .home-filter-level-heading { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: var(--text-small); }
 #home-filter-toggle[aria-expanded="true"] { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { #home-filters, #home-filters [role="group"] button { animation: none; transition: none; } }
+
+
+/* The queued workout: its day, name and one line that opens its sets where it stands; why,
+   then Swap and the coach; Start docked at the bottom of the screen in every state. */
+#home-ready-recommendation:has(.home-queued) { max-width: 354px; margin-top: clamp(48px, 9svh, 96px); }
+.home-queued { padding-bottom: 148px; text-align: center; }
+.home-next-day { margin-bottom: 8px; color: var(--muted); font-size: var(--text-body); text-align: center; }
+.home-queued .home-workout-name { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
+.home-queued .home-workout-totals { margin-top: 12px; color: var(--muted); font-size: var(--text-body); font-variant-numeric: tabular-nums; }
+.home-sets-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border-radius: 999px; color: var(--ink); font-size: var(--text-small); font-variant-numeric: tabular-nums; transition: color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }
+.home-sets-toggle:active { transform: scale(.96); transition-duration: 60ms; }
+.home-sets-chevron { color: var(--muted); transition: transform var(--motion-settle) var(--ease-out); }
+.home-sets-toggle[aria-expanded="true"] .home-sets-chevron { transform: rotate(180deg); }
+@media (hover: hover) { .home-sets-toggle:hover { color: var(--ink-soft); } }
+.home-queued .home-expansion-content { padding-bottom: 12px; text-align: left; }
+#home-queue-reason { margin-top: 12px; text-align: center; line-height: 1.5; }
+.home-queue-agent { display: block; margin-top: 4px; color: var(--muted); font-size: var(--text-small); }
+.home-secondary-actions { display: flex; justify-content: center; gap: 4px; margin-top: 16px; }
+.home-word-action { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; font-weight: 400; text-decoration: none; }
+a.home-text-action:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.home-dock { position: fixed; z-index: 5; inset: auto 0 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 24px 0 calc(28px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--color-base-100) 24px); pointer-events: none; }
+.home-dock > * { pointer-events: auto; }
+.home-dock #home-action { min-width: 112px; }
+/* A start toggle says its state in words under its icon: on is ink, off is muted. */
+.home-start-choice { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 88px; min-height: 52px; padding: 0; border-radius: 12px; font: 400 var(--text-small)/1 var(--font-sans); }
+.home-start-choice[aria-pressed="true"] { color: var(--ink); }
+.home-start-word { display: none; }
+.home-start-choice[aria-pressed="true"] > [data-when="on"], .home-start-choice[aria-pressed="false"] > [data-when="off"] { display: block; }
+@media (prefers-reduced-motion: reduce) { .home-sets-toggle, .home-sets-chevron { transition: none; } }
+/* The trained day and the empty Home start where the queued workout does. */
+#home-done-today { max-width: 354px; margin: clamp(48px, 9svh, 96px) auto 0; padding: 0; border: 0; text-align: center; }
+#home-done-today .home-state-heading { margin-top: 0; }
+.home-ask-agent { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 20px; color: var(--ink); font-size: var(--text-body); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; border-radius: 8px; transition: color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }
+.home-ask-agent:active { transform: scale(.96); transition-duration: 60ms; }
+.home-ask-agent:focus-visible, .home-inline-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+@media (hover: hover) { :is(.home-ask-agent, .home-inline-link):hover { color: var(--ink-soft); } }
+@media (prefers-reduced-motion: reduce) { .home-ask-agent { transition: none; } .home-ask-agent:active { transform: none; } }
+.home-agent-icon { width: 24px; height: 24px; border-radius: 6px; }
+.home-done-next { margin-top: 36px; font-size: var(--text-body); line-height: 1.5; }
+.home-done-next-label { display: block; color: var(--muted); font-size: var(--text-small); }
+.home-empty-heading { font: 400 var(--text-body)/1.5 var(--font-sans); }
+.home-empty-hint { margin: 0 0 28px; color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
+.home-inline-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; border-radius: 4px; }

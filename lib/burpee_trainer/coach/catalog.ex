@@ -1,5 +1,5 @@
 defmodule BurpeeTrainer.Coach.Catalog do
-  alias BurpeeTrainer.Coach.RepCeiling
+  alias BurpeeTrainer.Coach.Endurance
   alias BurpeeTrainer.Levels
 
   @types [:six_count, :navy_seal]
@@ -22,36 +22,24 @@ defmodule BurpeeTrainer.Coach.Catalog do
   # 40-minute catch-up is not graded on its raw reps.
   def plan_level(p),
     do:
-      Levels.level_for_count(p.burpee_type, RepCeiling.pace(p.target_reps, p.target_duration_sec))
+      Levels.level_for_count(
+        p.burpee_type,
+        Endurance.twenty_minute_reps(p.target_reps, p.target_duration_sec)
+      )
 
   def video_level(%{burpee_count: n, burpee_type: t, duration_sec: d})
       when is_integer(n) and n > 0 and is_integer(d) and d > 0,
-      do: Levels.level_for_count(t, RepCeiling.pace(n, d))
+      do: Levels.level_for_count(t, Endurance.twenty_minute_reps(n, d))
 
   def video_level(_), do: nil
 
-  def order_plans(plans, ids, slot, level) do
-    by_id = Map.new(plans, &{&1.id, &1})
-
-    first =
-      ids
-      |> Enum.filter(&Map.has_key?(by_id, &1))
-      |> Enum.uniq()
-      |> Enum.map(&Map.fetch!(by_id, &1))
-
-    used = MapSet.new(first, & &1.id)
-
-    rest =
-      plans
-      |> Enum.reject(&MapSet.member?(used, &1.id))
-      |> Enum.sort_by(fn p ->
-        {if(p.burpee_type == slot.burpee_type, do: 0, else: 1),
-         abs(p.target_duration_sec - slot.duration_sec), abs(index(plan_level(p)) - index(level)),
-         String.downcase(p.name), p.id}
-      end)
-
-    first ++ rest
-  end
+  # Nearest the athlete's level first.
+  def order_plans(plans, level),
+    do:
+      Enum.sort_by(
+        plans,
+        &{abs(index(plan_level(&1)) - index(level)), String.downcase(&1.name), &1.id}
+      )
 
   # Nearest the athlete's level first, as plans are.
   def order_videos(videos, level),

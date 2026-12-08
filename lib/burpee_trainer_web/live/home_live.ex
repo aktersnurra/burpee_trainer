@@ -249,14 +249,6 @@ defmodule BurpeeTrainerWeb.HomeLive do
     end
   end
 
-  # One tap takes the item off the queue; it stays there as undone for the agent to read.
-  def handle_event("undo_item", _params, %{assigns: %{home_next: %{item: item}}} = socket) do
-    case Queue.undo(socket.assigns.current_scope, item.id) do
-      {:ok, _} -> {:noreply, HomeWorkspace.show_next(socket, false)}
-      {:error, _} -> {:noreply, HomeWorkspace.show_next(socket, false)}
-    end
-  end
-
   def handle_event("resume_recommendation", %{"session-id" => session_id}, socket) do
     with {session_id, ""} <- Integer.parse(session_id),
          {:ok, session} <- Workouts.resume_session(socket.assigns.current_scope, session_id) do
@@ -315,7 +307,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
           home_primary_action: BurpeeTrainer.Home.State.primary_action(state),
           slot: facts.slot,
           started_session: facts.started_session,
-          coach_agent: facts.agent,
+          home_upcoming: upcoming(socket.assigns.current_scope, state, facts.slot.slot_date),
           home_error: nil
         )
         |> HomeScreen.assign_results(facts.results)
@@ -328,13 +320,23 @@ defmodule BurpeeTrainerWeb.HomeLive do
           home_primary_action: nil,
           slot: nil,
           started_session: nil,
-          coach_agent: nil,
+          home_upcoming: nil,
           history_available?: false,
           home_error: "Weekly progress is unavailable because your timezone could not be read."
         )
         |> HomeScreen.assign_results(nil)
     end
   end
+
+  # What a trained day shows as next: the first item planned for a later day, whatever is
+  # still planned for today.
+  defp upcoming(scope, {:done_today, _results}, today) do
+    scope
+    |> Home.planned(today)
+    |> Enum.find(&(Date.compare(&1.item.scheduled_on, today) == :gt))
+  end
+
+  defp upcoming(_scope, _state, _today), do: nil
 
   def session_path(%WorkoutSession{source_kind: :video, workout_video_id: video_id, id: id}),
     do: ~p"/videos/#{video_id}/session/#{id}"

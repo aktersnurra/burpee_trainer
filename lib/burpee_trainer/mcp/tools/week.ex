@@ -9,9 +9,8 @@ defmodule BurpeeTrainer.Mcp.Tools.Week do
   def description,
     do:
       "This week against its minutes target: minutes done and left, today's state " <>
-        "(workout_needed, done_today, week_complete), the next session's type and length, " <>
-        "the week's sessions done and the 20-minute sessions left, the streak of weeks at " <>
-        "target, and the current level."
+        "(workout_needed, done_today, week_complete), the week's sessions done, the streak " <>
+        "of weeks at target, and the current level. What is planned is in get_queue."
 
   def schema, do: Tool.object(%{}, [])
 
@@ -28,13 +27,7 @@ defmodule BurpeeTrainer.Mcp.Tools.Week do
          "minutes_done" => div(slot.completed_sec, 60),
          "minutes_left" => div(slot.remaining_sec, 60),
          "today" => to_string(slot.home_state),
-         "next_session" => %{
-           "burpee_type" => to_string(slot.burpee_type),
-           "minutes" => div(slot.duration_sec, 60),
-           "catch_up" => slot.strategy == :catch_up
-         },
-         "window" =>
-           Enum.map(WeekWindow.this_week(scope, slot.weekly_target_sec), &item(&1, user.timezone)),
+         "window" => Enum.map(WeekWindow.this_week(scope), &item(&1, user.timezone)),
          "streak_weeks" => History.streak(weeks),
          "level" => to_string(Levels.current_level(sessions))
        }}
@@ -45,18 +38,11 @@ defmodule BurpeeTrainer.Mcp.Tools.Week do
 
   def call(_, _, _), do: {:error, "get_week takes no arguments"}
 
-  defp item(%{status: :done} = item, timezone),
+  defp item(item, timezone),
     do: %{
       "status" => "done",
       "burpee_type" => to_string(item.burpee_type),
       "minutes" => div(item.duration_sec, 60),
       "date" => Sessions.local_date(item.completed_at, timezone)
-    }
-
-  defp item(%{status: :left} = item, _timezone),
-    do: %{
-      "status" => "left",
-      "burpee_type" => to_string(item.burpee_type),
-      "minutes" => div(item.duration_sec, 60)
     }
 end

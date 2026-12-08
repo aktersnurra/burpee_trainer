@@ -8,8 +8,8 @@ defmodule BurpeeTrainer.Mcp.Tools.CoachContext do
     do:
       "What to read before you answer: your memory of the athlete (two bounded parts), " <>
         "goals, current level, " <>
-        "the reps each level needs in 20 minutes, recent sessions with feedback, and the " <>
-        "next session this week. Read it first."
+        "the reps each level needs in 20 minutes, recent sessions with feedback, and this " <>
+        "week's minutes. Read it first."
 
   def schema, do: Tool.object(%{}, [])
 

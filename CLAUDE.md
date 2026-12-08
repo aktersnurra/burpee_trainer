@@ -13,20 +13,19 @@
 | `BurpeeTrainer.Accounts` / `BurpeeTrainer.Accounts.{User, Scope}` | Local OIDC-scoped user records, identity resolution, and the `%Scope{}` every user-facing context function takes |
 | `BurpeeTrainer.Auth.Oidc` | OIDC provider integration |
 | `BurpeeTrainer.Home` / `BurpeeTrainer.Home.{Facts, Next, State}` | Loads Home facts once and derives exactly one Home state (pure, property-tested): a session in progress, a day already trained, the next planned queue item, or the library |
-| `BurpeeTrainer.Queue` / `BurpeeTrainer.Queue.{Draft, Item, Error}` | The owner's queue of dated workouts: an agent or the owner schedules a checked `Draft`; an `Item` stays planned until its session is saved (done), the owner undoes it, or the agent skips it; nothing is deleted. A pick by hand goes ahead of the coach's for the day and replaces an earlier pick (`docs/specs/2026-12-07-queue-design.md`) |
+| `BurpeeTrainer.Queue` / `BurpeeTrainer.Queue.{Draft, Item, Error}` | The owner's queue of dated workouts: an agent or the owner schedules a checked `Draft`; an `Item` stays planned until its session is saved (done), a later pick by hand replaces it (undone), or the agent skips it; nothing is deleted. A pick by hand goes ahead of the coach's for the day and replaces an earlier pick (`docs/specs/2026-12-07-queue-design.md`) |
 | `BurpeeTrainer.History` | Completed-session History queries and results |
 | `BurpeeTrainer.Coach.{RestFitter, WorkoutLayout, WorkoutRequest}` | The authoring form Claude writes a workout in, its checked request, and the pure rest fitter that computes exact rests |
-| `BurpeeTrainer.Coach.{AgentPrompt, Tool, Tools.*}` | The planning rules, glossary and bounded context Claude coaches by, the tool contract, and the memory and goal tools the MCP tools wrap |
-| `BurpeeTrainer.Coach.{RepCeiling, Progression}` | The most reps a planned workout may hold (10% above the recent best, or the next level without a recent session) and the deterministic rate decision from recent sessions |
-| `BurpeeTrainer.Coach.Endurance` | How a session longer than 20 minutes scales reps, fatigue counted: forty minutes holds 1.5 times a 20-minute session's reps (pure, property-tested); the ceiling, the progression range and New's defaults all read it |
+| `BurpeeTrainer.Coach.{AgentPrompt, Tool, Tools.*}` | The owner's training rules as text (the week, catch-up, the rep ceiling, progression), the glossary and bounded context Claude coaches by, the tool contract, and the memory and goal tools the MCP tools wrap. The app computes none of the rules |
+| `BurpeeTrainer.Coach.Endurance` | How a session longer than 20 minutes scales reps, fatigue counted: forty minutes holds 1.5 times a 20-minute session's reps (pure, property-tested); levels in the library and the Progress series read it |
 | `BurpeeTrainer.Coach.{Voice, Rationale}` | The athlete-facing voice Claude's prompt starts with, and the check a rationale or note passes before it reaches Home |
 | `BurpeeTrainer.Coach.{Memory, Memory.Ops}` | Claude's memory of the owner: two bounded parts (`user`, `memory`), written by the memory tool (`Coach.Tools.Memory`) in all-or-nothing batches checked by `Memory.Ops`, read as a snapshot in the coach context (`docs/specs/2026-10-30-coach-memory-design.md`) |
 | `BurpeeTrainer.Coach.Summary` | The note and look back Claude writes (`set_coach_note`); Home and Progress show only Claude's |
 | `BurpeeTrainer.Mcp` / `BurpeeTrainer.Mcp.{Token, Sessions, Workouts, CoachPrompt, WorkoutFormat, AnalyticsGuide, FatigueGuide, FeedbackFatigue}` | The MCP server Claude coaches through: JSON-RPC dispatch, Pocket ID token checks, the history, workout, prompt and format shapes Claude reads and writes, the guides it reads them by, and camera fatigue grouped by feedback |
 | `BurpeeTrainer.Mcp.Tools.*` | The MCP tools, each a `Coach.Tool`; see `docs/specs/2026-10-16-mcp-design.md` and `docs/guides/mcp-setup.md` |
 | `BurpeeTrainerWeb.{McpAuth, McpController, McpMetadataController}` | Bearer sign-in for `/mcp`, the endpoint, and its protected-resource metadata |
-| `BurpeeTrainer.Coach.{Catalog, Policy, CatchUpPolicy, AuthoritativeSession}` | The week's facts (minutes done and left, whether today is trained) that Home's bar and the MCP tools read, and the library's order and filters; neither picks a workout |
-| `BurpeeTrainer.Coach.Policy.Week` | A training week as data: its target and catch-up days (the sign-up week is pro-rated with no catch-up); every weekly target reads it |
+| `BurpeeTrainer.Coach.{Catalog, Policy, AuthoritativeSession}` / `BurpeeTrainer.WeekWindow` | The week's facts (minutes done and left, whether today is trained, its sessions) that Home's bar, Progress and the MCP tools read, and the library's order and filters; none picks a workout |
+| `BurpeeTrainer.Coach.Policy.Week` | A training week as data: its target (the sign-up week is pro-rated); every weekly target reads it |
 | `BurpeeTrainer.Insights.Metrics` | Computed progress metrics (pure, property-tested) |
 | `BurpeeTrainer.Workouts.{Fatigue, SetBreakdown}` | How a camera session went inside it: fatigue against the beat, and each set's window, slack, fade and comparison with the last time (pure, property-tested) |
 | `BurpeeTrainer.PlanCompiler` and `BurpeeTrainer.PlanCompiler.*` | Validation and compilation of workout definitions into programs |
@@ -34,19 +33,19 @@
 | `BurpeeTrainer.Videos` / `BurpeeTrainer.Workouts.WorkoutVideo` | Video workout lookup and session sources |
 | `BurpeeTrainer.Goals`, `BurpeeTrainer.Levels`, `BurpeeTrainer.Milestones`, `BurpeeTrainer.Scoring`, `BurpeeTrainer.Stats.Series` | Progress and scoring domain queries |
 | `BurpeeTrainer.UserTime` | User-local date and time calculations |
-| `BurpeeTrainerWeb.HomeLive` | One LiveView for `/` and `/progress` (live actions `:home`, `:history`); it calls no LLM and picks no workout. Home shows the next queue item with who queued it and why, Start and Undo, or the library when nothing is planned; a trained day points to the coach. Progress shows the week, Claude's note and goals Claude proposed (`HomeCoach`). Both update when Claude writes through MCP |
+| `BurpeeTrainerWeb.HomeLive` | One LiveView for `/` and `/progress` (live actions `:home`, `:history`); it calls no LLM and picks no workout. Home shows the next queue item with who queued it and why, Start, Swap (the library) and Edit (opens Claude with the workout named), or the library itself when nothing is planned; a trained day shows the result, what is next and points to the coach. Progress shows the week (sessions done, then what is queued), Claude's note and goals Claude proposed (`HomeCoach`). Both update when Claude writes through MCP |
 | `BurpeeTrainerWeb.{HomeScreen, HistoryScreen}` | Screen modules rendered by `HomeLive` |
 | `BurpeeTrainerWeb.{HomeChooser, HomeWorkspace}` | The library drawer (a tap on a workout queues it for today by hand, a video starts) and the card of the next item |
 | `BurpeeTrainerWeb.SessionLive` / `BurpeeTrainerWeb.VideoLive.Show` | Plan and video session runners; both end on `SessionComponents.completion_review` (a video drives it through `events`), and a video counts reps with the camera when the device's toggle is on |
 | `BurpeeTrainerWeb.HomeDayBoundary` | Local-day boundary scheduling |
 | `BurpeeTrainerWeb.HomeArrival` | Home arriving from a save (`/?saved=<id>`): where the week bar stood before the session, whose ✓ pops in, and the week whose flame pops on Progress when the save met the target; only the owner's own session from this week |
 | `BurpeeTrainerWeb.Components.*` | Shared layout, Home, History, Coach, workout, and session components |
-| `BurpeeTrainerWeb.Router` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes |
+| `BurpeeTrainerWeb.Router` / `BurpeeTrainerWeb.QueueLinkController` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes; `/w/today` and `/w/<queue id>` open the runner on a queued workout |
 
 ## Data and authentication boundaries
 
 - A completed session keeps an immutable program or video snapshot; later edits or archival do not rewrite History.
-- The app calls no LLM and decides nothing: Claude coaches through the MCP server and queues dated workouts, each with a reason the owner can undo in one tap. A workout Claude writes is checked and compiled before it is stored.
+- The app calls no LLM and decides nothing: Claude coaches through the MCP server and queues dated workouts, each with a reason; the owner swaps one from the library or asks Claude to change it. A workout Claude writes is checked and compiled before it is stored.
 - Auth is OIDC-only. `Accounts.resolve_oidc_identity/2` resolves a subject first, adopts an unlinked matching username, and rejects a username bound to another subject. Setup is in `README.md` (Sign in).
 - SQLite has no array column type; persisted collections use JSON text where the schema requires it.
 
