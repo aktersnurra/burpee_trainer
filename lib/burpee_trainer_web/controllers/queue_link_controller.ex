@@ -2,14 +2,17 @@ defmodule BurpeeTrainerWeb.QueueLinkController do
   @moduledoc """
   Links the agent sends: `/w/today` and `/w/<queue id>` open the runner on that workout. A
   session already in progress is resumed instead; anything that cannot start opens Home.
+  A link that says how to start (`?camera=1&warmup=0`, as the workout card writes it) sets
+  this device's start choices first, and the account remembers them.
   """
   use BurpeeTrainerWeb, :controller
 
-  alias BurpeeTrainer.{Home, Queue, Workouts}
-  alias BurpeeTrainerWeb.HomeLive
+  alias BurpeeTrainer.{Accounts, Home, Queue, Workouts}
+  alias BurpeeTrainerWeb.{HomeLive, StartChoices}
 
-  def today(conn, _params) do
+  def today(conn, params) do
     scope = conn.assigns.current_scope
+    conn = start_choices(conn, scope, params)
 
     with {:ok, facts} <- Home.facts(scope, DateTime.utc_now(:second)),
          {:planned, %{item: %{scheduled_on: date, id: id}}} <- Home.state(facts),
@@ -21,13 +24,25 @@ defmodule BurpeeTrainerWeb.QueueLinkController do
     end
   end
 
-  def show(conn, %{"id" => raw}) do
+  def show(conn, %{"id" => raw} = params) do
     scope = conn.assigns.current_scope
+    conn = start_choices(conn, scope, params)
 
     case {Workouts.current_started_session(scope), Integer.parse(raw)} do
       {%{} = session, _} -> redirect(conn, to: HomeLive.session_path(session))
       {nil, {id, ""}} -> start(conn, scope, id)
       _ -> redirect(conn, to: ~p"/")
+    end
+  end
+
+  defp start_choices(conn, scope, params) do
+    case StartChoices.from_link_params(params) do
+      {:ok, choices} ->
+        :ok = Accounts.remember_start_choices(scope, choices)
+        StartChoices.put_cookies(conn, choices)
+
+      :none ->
+        conn
     end
   end
 

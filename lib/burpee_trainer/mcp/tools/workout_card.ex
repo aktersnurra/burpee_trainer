@@ -23,7 +23,10 @@ defmodule BurpeeTrainer.Mcp.Tools.ShowWorkout do
         "before set 7\"). A tap sends the suggestion to you as their message; change the " <>
         "workout with queue_workout and skip_queue_item, then show the new item. For the " <>
         "sets worth a second look, give sets: the set's number, why, and up to two " <>
-        "suggestions that name the set (\"Set 4: back to 5\"). The same data comes back " <>
+        "suggestions that name the set (\"Set 4: back to 5\"). The card starts with the " <>
+        "camera and the warm-up as the athlete last had them; give camera or warmup only " <>
+        "when they say how they want this one (\"with the camera\", \"skip the " <>
+        "warm-up\"). The same data comes back " <>
         "to you: previous is their last session of this type and length, was each set's " <>
         "reps then, path the reps per session toward the goal."
 
@@ -47,6 +50,14 @@ defmodule BurpeeTrainer.Mcp.Tools.ShowWorkout do
         "id" => %{"type" => "integer", "minimum" => 1, "description" => "The queue item."},
         "why" => why,
         "suggestions" => suggestions,
+        "camera" => %{
+          "type" => "boolean",
+          "description" => "Count reps with the camera. Only when the athlete says."
+        },
+        "warmup" => %{
+          "type" => "boolean",
+          "description" => "Start with the warm-up. Only when the athlete says."
+        },
         "sets" => %{
           "type" => "array",
           "items" =>
@@ -65,13 +76,16 @@ defmodule BurpeeTrainer.Mcp.Tools.ShowWorkout do
   end
 
   def call(scope, %{"id" => id, "why" => why} = args, _) when is_integer(id) do
-    with [] <- Map.keys(args) -- ~w[id why suggestions sets],
+    with [] <- Map.keys(args) -- ~w[id why suggestions sets camera warmup],
+         {:ok, said} <- start_choices(Map.take(args, ~w[camera warmup])),
          {:ok, why} <- sentence(why),
          {:ok, suggestions} <- suggestions(Map.get(args, "suggestions", [])),
          {:ok, payload} <- WorkoutCard.payload(scope, id, DateTime.utc_now(:second), base_url()),
          {:ok, sets} <- sets(Map.get(args, "sets", []), length(payload["workout"]["sets"])) do
       {:ok,
-       Map.put(payload, "coach", %{"why" => why, "suggestions" => suggestions, "sets" => sets})}
+       payload
+       |> Map.update!("start", &Map.merge(&1, said))
+       |> Map.put("coach", %{"why" => why, "suggestions" => suggestions, "sets" => sets})}
     else
       [_ | _] = unknown -> {:error, "unknown fields: #{Enum.join(unknown, ", ")}"}
       {:error, message} -> {:error, message <> "; nothing was shown"}
@@ -82,6 +96,13 @@ defmodule BurpeeTrainer.Mcp.Tools.ShowWorkout do
 
   @doc false
   def base_url, do: BurpeeTrainerWeb.Endpoint.url()
+
+  # What the athlete said about this start; the account's own choices fill in the rest.
+  defp start_choices(said) do
+    if Enum.all?(said, fn {_choice, value} -> is_boolean(value) end),
+      do: {:ok, said},
+      else: {:error, "camera and warmup are true or false"}
+  end
 
   defp sentence(text) do
     with {:error, message} <- Rationale.validate(text),

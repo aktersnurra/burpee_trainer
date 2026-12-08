@@ -9,6 +9,8 @@ defmodule BurpeeTrainer.Accounts.User do
     field :oidc_sub, :string
     field :timezone, :string, default: "Etc/UTC"
     field :timezone_provisioned, :boolean, default: false
+    field :start_camera, :boolean, default: false
+    field :start_warmup, :boolean, default: true
 
     timestamps(type: :utc_datetime)
   end

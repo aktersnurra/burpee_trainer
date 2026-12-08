@@ -174,6 +174,10 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     render_patch(view, "/")
     assert has_element?(view, "#home-start-camera[aria-pressed=true]")
     assert has_element?(view, "#home-start-warmup[aria-pressed=true]")
+
+    # The account remembers the last choice, for the workout card in Claude.
+    assert BurpeeTrainer.Accounts.start_choices(BurpeeTrainer.Accounts.Scope.for_user(user)) ==
+             %{"camera" => true, "warmup" => true}
   end
 
   test "the drawer's tabs sit above its list, which says when a tab is empty", %{

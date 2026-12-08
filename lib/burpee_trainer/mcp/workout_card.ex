@@ -8,6 +8,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
 
   import Ecto.Query
 
+  alias BurpeeTrainer.Accounts
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Goals
   alias BurpeeTrainer.Goals.Goal
@@ -37,7 +38,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
           sessions: [session()],
           since: Date.t(),
           goal: %{from: {Date.t(), pos_integer()}, to: {Date.t(), pos_integer()}} | nil,
-          done_reps: non_neg_integer() | nil
+          done_reps: non_neg_integer() | nil,
+          start: %{String.t() => boolean()}
         }
 
   @doc "The card's payload for one of the owner's queue items. `base_url` is the app's."
@@ -60,7 +62,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
          sessions: sessions(scope, plan, item.scheduled_on, context.timezone),
          since: since,
          goal: goal,
-         done_reps: done_reps(item)
+         done_reps: done_reps(item),
+         start: Accounts.start_choices(scope)
        })}
     else
       {:ok, %Item{workout: {:video, _}}} ->
@@ -105,7 +108,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
           |> Enum.reverse()
           |> Enum.map(&%{"date" => Date.to_iso8601(&1.date), "reps" => &1.reps}),
         "goal" => facts.goal && encode_goal(facts.goal)
-      }
+      },
+      "start" => facts.start
     }
   end
 

@@ -13,7 +13,14 @@ the chat:
 - the path: reps per session of this goal so far, today as an open ring, and a dotted line
   from the goal's baseline to its target;
 - the reps of each set in a row, with a mark over each set that changed;
-- "All 8 sets" on the left and the play button on the right. The list opens below that line.
+- "All 8 sets" on the left; on the right the camera and the warm-up as two icon toggles, then
+  the play button. The list opens below that line.
+
+The toggles say how play starts the workout: a solid icon is on, an outline struck through
+is off. They begin as the
+account last started a workout (on Home, or from a card), or as the owner told Claude for
+this one ("with the camera today"). A tap changes this card only; play starts that way, sets
+the device's own toggles on Home to match, and the account remembers it.
 
 The open list shows each set's reps, work and rest. Under it is one sentence and up to two
 suggestions Claude wrote for the whole workout. A tap on a set shows that set's sentence and
@@ -41,6 +48,7 @@ With no goal there is no dotted line; with no history there is no graph.
 
 `show_workout` takes a queue item `id` and what Claude wrote: `why` and up to two
 `suggestions` for the workout, and optionally, per set, a `why` and up to two `suggestions`.
+`camera` and `warmup` (booleans) are given only when the owner said how to start this one.
 Each sentence passes `Coach.Rationale`. It returns the card's payload as `structuredContent`
 and names the card (`_meta.ui.resourceUri`). Its description says the result is shown to the
 athlete as a card and is not to be repeated in text.
@@ -57,6 +65,9 @@ burpee type and the sessions since the goal's baseline:
 - `path`: dated reps per session of that type and length, and the goal's baseline and
   target when a goal is active and the workout is 20 minutes (a goal is counted in those).
   Without a goal the path looks back eight weeks;
+- `start`: `camera` and `warmup`, as the account last started (`users.start_camera`,
+  `users.start_warmup`; a Home toggle and a link that says both write them), with what
+  `show_workout` was given on top. The card takes it once; later reads do not move its toggles;
 - `coach`: the sentences and suggestions, as given.
 
 `get_workout_card` (queue item `id`) returns the same payload without `coach`. Only the card
@@ -70,9 +81,13 @@ What the card tells the host:
 
 | The owner | The card |
 |---|---|
-| taps play | opens `/w/<id>` (`ui/open-link`) |
+| taps play | opens `/w/<id>?camera=1&warmup=0` as its toggles stand (`ui/open-link`) |
 | taps a suggestion | sends its text as the owner's message (`ui/message`) |
 | taps a set | tells the model which set is selected (`ui/update-model-context`) |
+
+A link that carries both choices sets the device's two start cookies, which the runner reads,
+and the account's memory, then starts as any link does. The card cannot read the device's
+cookies (it runs on the host's origin), which is why the account remembers.
 
 A host that draws no cards still gets the payload as text, and `get_queue` already tells
 Claude to link to `/w/<id>`.
@@ -102,5 +117,5 @@ canvas and come after this one. A done card seen on a later day is not drawn.
 A property for the payload function: differences against `previous` add up to the change in
 total reps. Folding sets into runs is the card's own drawing and has no test. Tool tests: `show_workout` and `get_workout_card`
 refuse another user's item; a sentence that fails `Rationale` shows nothing. The card's
-accessibility contract (the play button's name, the expander's `aria-expanded`, 44px targets,
+accessibility contract (the play button's name, the expander's `aria-expanded`, the toggles' `aria-pressed`, 44px targets,
 reduced motion) was checked by hand in a browser; the page has no automated test.

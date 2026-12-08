@@ -147,6 +147,29 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     assert BurpeeTrainer.Repo.aggregate(BurpeeTrainer.Workouts.WorkoutSession, :count) == 1
   end
 
+  test "a link that says how to start sets this device's camera and warm-up, and the account remembers",
+       %{conn: conn, scope: scope, plan: plan, today: today} do
+    queue_over_mcp(scope, plan, today, "Today's.")
+    [item] = Queue.planned_from(scope, today)
+
+    started = get(conn, ~p"/w/#{item.id}?camera=1&warmup=0")
+    assert redirected_to(started) =~ "/session/"
+
+    # The runner reads the two cookies in the browser, as Home's toggles write them.
+    assert %{value: "1", http_only: false} = started.resp_cookies["burpee_start_camera"]
+    assert %{value: "0", http_only: false} = started.resp_cookies["burpee_start_warmup"]
+    assert BurpeeTrainer.Accounts.start_choices(scope) == %{"camera" => true, "warmup" => false}
+
+    # A link that does not say, or says something else, changes neither.
+    for path <- [~p"/w/#{item.id}", ~p"/w/#{item.id}?camera=yes&warmup=0", ~p"/w/today?camera=0"] do
+      opened = get(conn, path)
+      assert redirected_to(opened) =~ "/session/"
+      refute Enum.any?(Map.keys(opened.resp_cookies), &String.starts_with?(&1, "burpee_start_"))
+    end
+
+    assert BurpeeTrainer.Accounts.start_choices(scope) == %{"camera" => true, "warmup" => false}
+  end
+
   test "a link to another user's item, or to nothing, opens Home and starts nothing", %{
     conn: conn,
     scope: scope

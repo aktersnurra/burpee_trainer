@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-09 — Camera and warm-up on the workout card
+
+- **Start choices on the card**: beside play, the card has the camera and the warm-up as two icon toggles (solid when on, struck through when off). Play starts the workout that way and sets Home's toggles on that device to match.
+- **Say it instead**: "today with the camera, no warm-up" and Claude shows the card with the toggles already set (`show_workout` takes `camera` and `warmup`).
+- **The account remembers**: the card starts from how you last started a workout, on Home or from a card. Home's own toggles are still per device.
+- **Links**: `/w/<queue id>?camera=1&warmup=0` starts that way.
+- **Database**: `users.start_camera`, `users.start_warmup`.
+- **Not checked yet**: run only against a stand-in host, not in Claude.
+
 ## 2026-12-08 — The workout as a card in Claude
 
 - **The card**: Claude can show a queued workout inside the chat (`show_workout`): the day and name, minutes and reps with the change from last time, the path of reps per session toward the goal, each set's reps, and a play button that opens the runner. "All 8 sets" opens every set's reps, work and rest; a long session folds equal sets into runs.

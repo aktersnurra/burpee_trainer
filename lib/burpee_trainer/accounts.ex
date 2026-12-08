@@ -7,7 +7,7 @@ defmodule BurpeeTrainer.Accounts do
 
   import Ecto.Query
 
-  alias BurpeeTrainer.Accounts.User
+  alias BurpeeTrainer.Accounts.{Scope, User}
   alias BurpeeTrainer.Repo
 
   @doc """
@@ -110,6 +110,32 @@ defmodule BurpeeTrainer.Accounts do
     %User{}
     |> User.registration_changeset(attrs)
     |> Repo.insert()
+  end
+
+  @doc """
+  How the account last started a workout: with the camera, with the warm-up. A device keeps
+  its own (`BurpeeTrainerWeb.StartChoices`); the workout card in Claude starts from this.
+  """
+  @spec start_choices(Scope.t()) :: %{String.t() => boolean()}
+  def start_choices(%Scope{user: %User{id: id}}) do
+    {camera, warmup} =
+      Repo.one!(from u in User, where: u.id == ^id, select: {u.start_camera, u.start_warmup})
+
+    %{"camera" => camera, "warmup" => warmup}
+  end
+
+  @doc "Remembers how the account last started a workout."
+  @spec remember_start_choices(Scope.t(), %{String.t() => boolean()}) :: :ok
+  def remember_start_choices(%Scope{user: %User{id: id}}, %{
+        "camera" => camera,
+        "warmup" => warmup
+      })
+      when is_boolean(camera) and is_boolean(warmup) do
+    Repo.update_all(from(u in User, where: u.id == ^id),
+      set: [start_camera: camera, start_warmup: warmup]
+    )
+
+    :ok
   end
 
   @doc """

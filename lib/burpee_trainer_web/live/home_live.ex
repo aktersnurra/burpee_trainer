@@ -5,6 +5,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   alias BurpeeTrainer.{Home, Queue, Workouts}
   alias BurpeeTrainer.Coach.Summary
+  alias BurpeeTrainer.Accounts
   alias BurpeeTrainer.Workouts.WorkoutSession
 
   alias BurpeeTrainerWeb.{
@@ -187,12 +188,12 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   # A start toggle changed on the device (it remembers it); Home renders it so from now on.
   @impl true
-  def handle_event("start_choice", %{"choice" => choice, "pressed" => pressed}, socket),
-    do:
-      {:noreply,
-       assign(socket,
-         start_choices: StartChoices.put(socket.assigns.start_choices, choice, pressed)
-       )}
+  def handle_event("start_choice", %{"choice" => choice, "pressed" => pressed}, socket) do
+    choices = StartChoices.put(socket.assigns.start_choices, choice, pressed)
+    # The account remembers the last choice too: the workout card in Claude starts from it.
+    :ok = Accounts.remember_start_choices(socket.assigns.current_scope, choices)
+    {:noreply, assign(socket, start_choices: choices)}
+  end
 
   def handle_event(event, params, socket)
       when event in [

@@ -35,7 +35,12 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
 .chev{display:grid;transition:transform .3s cubic-bezier(.22,1,.36,1)}
 [aria-expanded="true"] .chev{transform:rotate(180deg)}
 .go{display:inline-flex;align-items:center;justify-content:center;width:76px;height:44px;border-radius:22px;background:var(--inv);color:var(--invt)}
-.go:focus-visible,.pill:focus-visible{border-radius:22px}
+.go:focus-visible,.pill:focus-visible,.opt:focus-visible{border-radius:22px}
+.start{display:inline-flex;align-items:center;height:44px}
+.start .go{margin-left:8px}
+.opt{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;color:var(--text)}
+.opt[aria-pressed="false"]{color:var(--muted)}
+.opt[aria-pressed="true"] .off,.opt[aria-pressed="false"] .on{display:none}
 .detail{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;width:100%;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1),opacity .2s ease,visibility 0s linear .3s}
 .detail.open{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1),opacity .25s ease .05s,visibility 0s}
 .detail>div{min-height:0;overflow:hidden;padding:0 10px;margin:0 -10px}
@@ -52,7 +57,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .pill{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:10px 16px;border-radius:22px;background:var(--fill);text-align:left}
 .text{display:inline-flex;align-items:center;height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
-@media (hover:hover){.go:hover{opacity:.86}.more:hover{color:var(--text)}.pill:not(:disabled):hover{background:var(--line)}}
+@media (hover:hover){.go:hover{opacity:.86}.opt:hover{background:var(--fill)}.more:hover{color:var(--text)}.pill:not(:disabled):hover{background:var(--line)}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
 </head>
@@ -78,7 +83,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     });
   }
 
-  var state = { data: null, id: null, open: false, picked: null, opened: {}, sent: null, failed: false, link: false };
+  var state = { data: null, id: null, open: false, picked: null, opened: {}, sent: null, failed: false, link: false, start: null };
   var root = document.getElementById("card");
   var status = document.getElementById("status");
   function announce(text) { status.textContent = text; }
@@ -142,6 +147,8 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     // What Claude wrote comes once, with the first result; a later read brings only the facts.
     if (!data.coach && state.data && state.data.coach) data.coach = state.data.coach;
     state.data = data;
+    // How it starts is taken once: after that the toggles are the athlete's.
+    if (state.start === null && data.start) state.start = { camera: !!data.start.camera, warmup: !!data.start.warmup };
     state.id = data.item.id;
     state.failed = false;
     render();
@@ -192,6 +199,10 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
   var PLAY = "M6 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 6 4.5z";
   var CHEVRON = "M19.5 8.25l-7.5 7.5-7.5-7.5";
   var CHECK = "M4.5 12.75l6 6 9-13.5";
+  var OPTIONS = [
+    { choice: "camera", name: "Camera", solid: "M4.5 4.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h8.25a3 3 0 0 0 3-3v-9a3 3 0 0 0-3-3H4.5ZM19.94 18.75l-2.69-2.69V7.94l2.69-2.69c.944-.945 2.56-.276 2.56 1.06v11.38c0 1.336-1.616 2.005-2.56 1.06Z", paths: ["m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25h-9A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z"] },
+    { choice: "warmup", name: "Warm-up", solid: "M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.313-1.172c.628.465 1.35.81 2.133 1a5.99 5.99 0 0 1 1.925-3.546 3.75 3.75 0 0 1 3.255 3.718Z", paths: ["M15.362 5.214A8.252 8.252 0 0 1 12 21 8.25 8.25 0 0 1 6.038 7.047 8.287 8.287 0 0 0 9 9.601a8.983 8.983 0 0 1 3.361-6.867 8.21 8.21 0 0 0 3 2.48Z", "M12 18a3.75 3.75 0 0 0 .495-7.468 5.99 5.99 0 0 0-1.925 3.547 5.975 5.975 0 0 1-2.133-1.001A3.75 3.75 0 0 0 12 18Z"] }
+  ];
 
   // Dates are the athlete's local days, as ISO strings; the card only labels and spaces them.
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -422,15 +433,44 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     root.appendChild(h("div", { class: "acts" },
       h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
         count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14))),
-      h("a", { class: "go", href: item.url, target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true))));
-    if (state.link) root.appendChild(h("a", { class: "text small", href: item.url, target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
+      h("div", { class: "start", role: "group", "aria-label": "Start" },
+        state.start && option(OPTIONS[0]),
+        state.start && option(OPTIONS[1]),
+        h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true)))));
+    if (state.link) root.appendChild(h("a", { class: "text small", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
     root.appendChild(h("div", { id: "all-sets", class: "detail" + (state.open ? " open" : "") }, h("div", { id: "all-sets-body" }, listing(data))));
+  }
+
+  // How the workout starts, beside play: the camera and the warm-up, solid when on, an
+  // outline struck through when off.
+  function option(spec) {
+    var on = state.start[spec.choice];
+    var svg = s("svg", { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+    var off = s("g", { class: "off" });
+    spec.paths.forEach(function (d) { off.appendChild(s("path", { d: d })); });
+    off.appendChild(s("line", { x1: 3.5, y1: 3.5, x2: 20.5, y2: 20.5, "stroke-width": 2 }));
+    svg.appendChild(off);
+    svg.appendChild(s("g", { class: "on" }, s("path", { d: spec.solid, fill: "currentColor", stroke: "none", "fill-rule": "evenodd", "clip-rule": "evenodd" })));
+    return h("button", { class: "opt", type: "button", "data-key": "opt:" + spec.choice, "aria-pressed": String(on), "aria-label": spec.name, title: spec.name + (on ? " on" : " off"),
+      onclick: function (event) {
+        var now = state.start[spec.choice] = !state.start[spec.choice], button = event.currentTarget;
+        button.setAttribute("aria-pressed", String(now));
+        button.setAttribute("title", spec.name + (now ? " on" : " off"));
+        root.querySelectorAll('a[data-key="go"],a[data-key="link"]').forEach(function (a) { a.setAttribute("href", startUrl()); });
+        announce(spec.name + (now ? " on" : " off"));
+      } }, svg);
+  }
+
+  function startUrl() {
+    var url = state.data.item.url;
+    if (!state.start) return url;
+    return url + "?camera=" + (state.start.camera ? 1 : 0) + "&warmup=" + (state.start.warmup ? 1 : 0);
   }
 
   // The host opens the runner; where it will not, the browser is asked, and failing that a plain link is shown.
   function start(event) {
     event.preventDefault();
-    var url = state.data.item.url;
+    var url = startUrl();
     request("ui/open-link", { url: url }).catch(function () {
       var opened = null;
       try { opened = window.open(url, "_blank", "noopener"); } catch (error) { opened = null; }

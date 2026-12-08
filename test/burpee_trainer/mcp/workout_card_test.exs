@@ -55,7 +55,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutCardTest do
       sessions: sessions,
       since: Date.add(@day, -28),
       goal: nil,
-      done_reps: nil
+      done_reps: nil,
+      start: %{"camera" => false, "warmup" => true}
     }
   end
 
@@ -152,6 +153,36 @@ defmodule BurpeeTrainer.Mcp.WorkoutCardTest do
       end
 
       assert {:error, _} = call(scope, "get_workout_card", %{"id" => theirs.id})
+    end
+
+    test "the card starts as the account last started, unless the athlete told Claude otherwise",
+         %{scope: scope, item: item} do
+      why = "Last time the last two sets slipped."
+
+      {:ok, card} = call(scope, "show_workout", %{"id" => item.id, "why" => why})
+      assert card["start"] == %{"camera" => false, "warmup" => true}
+
+      :ok =
+        BurpeeTrainer.Accounts.remember_start_choices(scope, %{
+          "camera" => true,
+          "warmup" => false
+        })
+
+      {:ok, card} = call(scope, "get_workout_card", %{"id" => item.id})
+      assert card["start"] == %{"camera" => true, "warmup" => false}
+
+      # What they said in the chat is for this card only; the account keeps its own.
+      {:ok, card} =
+        call(scope, "show_workout", %{"id" => item.id, "why" => why, "warmup" => true})
+
+      assert card["start"] == %{"camera" => true, "warmup" => true}
+      {:ok, card} = call(scope, "get_workout_card", %{"id" => item.id})
+      assert card["start"] == %{"camera" => true, "warmup" => false}
+
+      assert {:error, message} =
+               call(scope, "show_workout", %{"id" => item.id, "why" => why, "camera" => "on"})
+
+      assert message =~ "nothing was shown"
     end
 
     test "the card reads what became of its item, and the last session it is compared with",

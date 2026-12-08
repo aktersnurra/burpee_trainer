@@ -10,7 +10,7 @@
 
 | Module | Responsibility |
 |---|---|
-| `BurpeeTrainer.Accounts` / `BurpeeTrainer.Accounts.{User, Scope}` | Local OIDC-scoped user records, identity resolution, and the `%Scope{}` every user-facing context function takes |
+| `BurpeeTrainer.Accounts` / `BurpeeTrainer.Accounts.{User, Scope}` | Local OIDC-scoped user records, identity resolution, and the `%Scope{}` every user-facing context function takes; how the account last started a workout (camera, warm-up), which the workout card starts from |
 | `BurpeeTrainer.Auth.Oidc` | OIDC provider integration |
 | `BurpeeTrainer.Home` / `BurpeeTrainer.Home.{Facts, Next, State}` | Loads Home facts once and derives exactly one Home state (pure, property-tested): a session in progress, a day already trained, the next planned queue item, or the library |
 | `BurpeeTrainer.Queue` / `BurpeeTrainer.Queue.{Draft, Item, Error}` | The owner's queue of dated workouts: an agent or the owner schedules a checked `Draft` (a coach's carries its reason and its own review of the workout); an `Item` stays planned until its session is saved (done), a later pick by hand replaces it (undone), or the agent skips it; nothing is deleted. A pick by hand goes ahead of the coach's for the day and replaces an earlier pick (`docs/specs/2026-12-07-queue-design.md`) |
@@ -41,7 +41,7 @@
 | `BurpeeTrainerWeb.HomeDayBoundary` | Local-day boundary scheduling |
 | `BurpeeTrainerWeb.HomeArrival` | Home arriving from a save (`/?saved=<id>`): where the week bar stood before the session, whose ✓ pops in, and the week whose flame pops on Progress when the save met the target; only the owner's own session from this week |
 | `BurpeeTrainerWeb.Components.*` | Shared layout, Home, History, Coach, workout, and session components |
-| `BurpeeTrainerWeb.Router` / `BurpeeTrainerWeb.QueueLinkController` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes; `/w/today` and `/w/<queue id>` open the runner on a queued workout |
+| `BurpeeTrainerWeb.Router` / `BurpeeTrainerWeb.QueueLinkController` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes; `/w/today` and `/w/<queue id>` open the runner on a queued workout (`?camera=1&warmup=0` starts it that way) |
 
 ## Data and authentication boundaries
 

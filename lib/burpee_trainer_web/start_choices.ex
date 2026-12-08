@@ -11,6 +11,7 @@ defmodule BurpeeTrainerWeb.StartChoices do
   """
 
   @defaults %{"camera" => false, "warmup" => true}
+  @one_year_sec 60 * 60 * 24 * 365
 
   @type t :: %{String.t() => boolean()}
 
@@ -39,6 +40,31 @@ defmodule BurpeeTrainerWeb.StartChoices do
       do: %{"camera" => camera, "warmup" => warmup}
 
   def from_connect_params(_), do: @defaults
+
+  @doc """
+  The choices a link to a workout carries (`?camera=1&warmup=0`, as the workout card in
+  Claude writes them); `:none` when it does not say both.
+  """
+  @spec from_link_params(map()) :: {:ok, t()} | :none
+  def from_link_params(%{"camera" => camera, "warmup" => warmup})
+      when camera in ["0", "1"] and warmup in ["0", "1"],
+      do: {:ok, %{"camera" => camera == "1", "warmup" => warmup == "1"}}
+
+  def from_link_params(_), do: :none
+
+  @doc "Writes the choices to this device, as its start toggles do (`start_choices.mjs`)."
+  @spec put_cookies(Plug.Conn.t(), t()) :: Plug.Conn.t()
+  def put_cookies(conn, choices) do
+    Enum.reduce(choices, conn, fn {choice, value}, conn ->
+      # Read by the page's script, and written by it without `secure`: the same cookie here.
+      Plug.Conn.put_resp_cookie(conn, "burpee_start_" <> choice, if(value, do: "1", else: "0"),
+        max_age: @one_year_sec,
+        http_only: false,
+        secure: false,
+        same_site: "Lax"
+      )
+    end)
+  end
 
   @doc "The choices with one changed by its toggle; anything else leaves them as they are."
   @spec put(t(), term(), term()) :: t()
