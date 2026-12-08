@@ -7,6 +7,7 @@
 - **Old cards go quiet**: a card whose workout was done, replaced, skipped or missed has no play button and no suggestions.
 - **The coach reviews its plan**: `queue_workout` now needs a `review`, one sentence on the workout's weakest point after Claude checked it against your last sessions and the rules. It is stored with the queue item and shown nowhere in the app.
 - **Database**: `queue_items.review`.
+- **Home after a deploy**: a Home or Progress tab left open across a deploy loads itself again. Before, it drew the new page with the old stylesheet: both camera labels at once and Start out of place.
 - **Not checked yet**: the card has run only against a stand-in host. It has not been opened in Claude; whether Claude's phone apps draw it is unknown.
 
 ## 2026-12-07 — The app stops coaching; Home is a queue

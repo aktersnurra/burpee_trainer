@@ -23,12 +23,23 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   @impl true
   def mount(_params, session, socket) do
-    # The device's start choices: from the page load's cookies, then from every join's own read.
-    start_choices =
-      if connected?(socket),
-        do: StartChoices.from_connect_params(get_connect_params(socket)),
-        else: session["start_choices"]
+    cond do
+      not connected?(socket) ->
+        mount_home(socket, session["start_choices"])
 
+      # A tab left open across a deploy joins the new server still holding the old page's
+      # stylesheet and script, and would draw the new markup with them: load the page again.
+      static_changed?(socket) ->
+        path = if socket.assigns.live_action == :history, do: ~p"/progress", else: ~p"/"
+        {:ok, redirect(socket, to: path)}
+
+      true ->
+        mount_home(socket, StartChoices.from_connect_params(get_connect_params(socket)))
+    end
+  end
+
+  defp mount_home(socket, start_choices) do
+    # The device's start choices: from the page load's cookies, then from every join's own read.
     socket =
       socket
       |> assign(:start_client_session_id, Ecto.UUID.generate())
