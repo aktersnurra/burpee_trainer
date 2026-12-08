@@ -33,7 +33,8 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
           "arguments" => %{
             "workout_id" => plan.id,
             "date" => Date.to_iso8601(date),
-            "reason" => reason
+            "reason" => reason,
+            "review" => "The rests may be short."
           }
         }
       })

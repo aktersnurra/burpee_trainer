@@ -12,7 +12,9 @@ defmodule BurpeeTrainer.QueueTest do
   end
 
   defp coach_draft(plan, date, reason \\ "Your last two sessions held pace to the end.") do
-    {:ok, draft} = Draft.coach({:plan, plan.id}, date, "Claude", reason)
+    {:ok, draft} =
+      Draft.coach({:plan, plan.id}, date, "Claude", reason, "The rests may be short.")
+
     draft
   end
 
@@ -26,12 +28,15 @@ defmodule BurpeeTrainer.QueueTest do
     assert Queue.planned_from(scope, @today) == [item]
   end
 
-  test "a coach's workout without a reason cannot be drafted", %{plan: plan} do
+  test "a coach's workout without a reason or a review cannot be drafted", %{plan: plan} do
     assert {:error, %Error{code: :reason_invalid}} =
-             Draft.coach({:plan, plan.id}, @today, "Claude", "  ")
+             Draft.coach({:plan, plan.id}, @today, "Claude", "  ", "The rests may be short.")
 
     assert {:error, %Error{code: :reason_invalid}} =
-             Draft.coach({:plan, plan.id}, @today, "Claude", nil)
+             Draft.coach({:plan, plan.id}, @today, "Claude", nil, "The rests may be short.")
+
+    assert {:error, %Error{code: :review_invalid}} =
+             Draft.coach({:plan, plan.id}, @today, "Claude", "A steady day.", " ")
   end
 
   test "a workout picked by hand has no agent and no reason", %{scope: scope} do

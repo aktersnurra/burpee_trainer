@@ -9,7 +9,15 @@ defmodule BurpeeTrainer.Mcp do
 
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Tool
-  alias BurpeeTrainer.Mcp.{AnalyticsGuide, CoachPrompt, FatigueGuide, Tools, WorkoutFormat}
+
+  alias BurpeeTrainer.Mcp.{
+    AnalyticsGuide,
+    CoachPrompt,
+    FatigueGuide,
+    Tools,
+    WorkoutCardView,
+    WorkoutFormat
+  }
 
   @protocol_versions ~w[2025-06-18 2025-03-26 2024-11-05]
 
@@ -37,6 +45,8 @@ defmodule BurpeeTrainer.Mcp do
     Tools.GetQueue,
     Tools.QueueWorkout,
     Tools.SkipQueueItem,
+    Tools.ShowWorkout,
+    Tools.GetWorkoutCard,
     Tools.SetCoachNote
   ]
 
@@ -91,7 +101,11 @@ defmodule BurpeeTrainer.Mcp do
        "tools" =>
          Enum.map(tools, fn module ->
            %{name: name, description: description, schema: schema} = Tool.definition(module)
-           %{"name" => name, "description" => description, "inputSchema" => schema}
+           listing = %{"name" => name, "description" => description, "inputSchema" => schema}
+
+           if Code.ensure_loaded?(module) and function_exported?(module, :meta, 0),
+             do: Map.put(listing, "_meta", module.meta()),
+             else: listing
          end)
      }}
   end
@@ -149,9 +163,34 @@ defmodule BurpeeTrainer.Mcp do
              "name" => "fatigue-guide",
              "title" => "Reading fatigue, sets and window slack",
              "mimeType" => "text/markdown"
+           },
+           %{
+             "uri" => WorkoutCardView.uri(),
+             "name" => "workout-card",
+             "title" => "The workout card",
+             "mimeType" => WorkoutCardView.mime_type()
            }
          ]
        }}
+
+  defp dispatch(_scope, "resources/read", %{"uri" => "ui://burpee/workout-card" = uri}, _tools) do
+    {:ok,
+     %{
+       "contents" => [
+         %{
+           "uri" => uri,
+           "mimeType" => WorkoutCardView.mime_type(),
+           "text" => WorkoutCardView.html(),
+           "_meta" => %{
+             "ui" => %{
+               "domain" => WorkoutCardView.domain(BurpeeTrainerWeb.Endpoint.url() <> "/mcp"),
+               "prefersBorder" => false
+             }
+           }
+         }
+       ]
+     }}
+  end
 
   defp dispatch(_scope, "resources/read", %{"uri" => uri}, _tools) when is_binary(uri) do
     case Enum.find([WorkoutFormat, AnalyticsGuide, FatigueGuide], &(&1.uri() == uri)) do

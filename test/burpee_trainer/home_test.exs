@@ -11,7 +11,9 @@ defmodule BurpeeTrainer.HomeTest do
   @today ~D[2025-09-03]
 
   defp queue(scope, plan, date, reason \\ "You held pace to the end last time.") do
-    {:ok, draft} = Draft.coach({:plan, plan.id}, date, "Claude", reason)
+    {:ok, draft} =
+      Draft.coach({:plan, plan.id}, date, "Claude", reason, "The rests may be short.")
+
     {:ok, item} = Queue.schedule(scope, draft)
     item
   end

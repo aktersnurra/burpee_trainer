@@ -198,7 +198,8 @@ defmodule BurpeeTrainer.Fixtures do
         {:plan, plan.id},
         date,
         "Claude",
-        Keyword.get(opts, :reason, "A steady workout for today.")
+        Keyword.get(opts, :reason, "A steady workout for today."),
+        "The rests may be short."
       )
 
     {:ok, item} = BurpeeTrainer.Queue.schedule(scope, draft)

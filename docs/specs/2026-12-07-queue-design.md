@@ -32,7 +32,8 @@ Deleting a saved session plans its item again.
   `:undone`, `:skipped`). An agent exists only in a coach source and a session only in a done
   status; `CHECK` constraints on `queue_items` hold the same.
 - Input becomes a `Queue.Draft` before it is scheduled. A coach's draft needs a reason: one
-  plain sentence, at most 280 characters, no internal ids.
+  plain sentence, at most 280 characters, no internal ids. It also needs a review, the
+  coach's own criticism of the workout under the same limits; the owner is not shown it.
 - Within a day the item scheduled last comes first, so a pick by hand goes ahead of the
   coach's. A day holds one pick by hand: picking another undoes the earlier one.
 - A planned item from a past day stays planned; Home does not show it. The agent moves or
@@ -46,7 +47,8 @@ Deleting a saved session plans its item again.
 
 ## MCP
 
-`queue_workout` (date, reason, and `workout_id` or a new `workout`) schedules one coach item
+`queue_workout` (date, reason, the coach's review of the workout, and `workout_id` or a new
+`workout`) schedules one coach item
 and tells open Home screens. `get_queue` (optional `from`) lists items of every status.
 `skip_queue_item` marks a planned item skipped; to move a workout the agent skips it and
 queues it again.

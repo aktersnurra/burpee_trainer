@@ -238,7 +238,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
       call(scope, "queue_workout", %{
         "date" => "2026-12-09",
         "workout_id" => id,
-        "reason" => "Your last two sessions held pace to the end."
+        "reason" => "Your last two sessions held pace to the end.",
+        "review" => "Ten sets may be one too many after Sunday."
       })
 
     assert %{
@@ -246,6 +247,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
              "source" => "coach",
              "agent" => "Claude",
              "status" => "planned",
+             "review" => "Ten sets may be one too many after Sunday.",
              "workout" => %{"id" => ^id}
            } = item
 
@@ -262,17 +264,26 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
     assert queued == edited["id"]
   end
 
-  test "queue_workout refuses a missing reason, a bad date and another user's workout",
+  test "queue_workout refuses a missing reason or review, a bad date and another user's workout",
        %{scope: scope} do
     {:ok, %{"workout" => %{"id" => id}}} = call(scope, "create_workout", ten_by_fifteen())
     theirs = plan_fixture(user_fixture())
     reason = "Your last two sessions held pace to the end."
 
+    review = "Ten sets may be one too many after Sunday."
+
     for args <- [
-          %{"date" => "2026-12-09", "workout_id" => id, "reason" => " "},
-          %{"date" => "next week", "workout_id" => id, "reason" => reason},
-          %{"date" => "2026-12-09", "workout_id" => theirs.id, "reason" => reason},
-          %{"date" => "2026-12-09", "reason" => reason}
+          %{"date" => "2026-12-09", "workout_id" => id, "reason" => " ", "review" => review},
+          %{"date" => "2026-12-09", "workout_id" => id, "reason" => reason},
+          %{"date" => "2026-12-09", "workout_id" => id, "reason" => reason, "review" => " "},
+          %{"date" => "next week", "workout_id" => id, "reason" => reason, "review" => review},
+          %{
+            "date" => "2026-12-09",
+            "workout_id" => theirs.id,
+            "reason" => reason,
+            "review" => review
+          },
+          %{"date" => "2026-12-09", "reason" => reason, "review" => review}
         ] do
       assert {:error, message} = call(scope, "queue_workout", args)
       assert is_binary(message)
@@ -288,7 +299,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutToolsTest do
       call(scope, "queue_workout", %{
         "date" => "2026-12-01",
         "workout_id" => id,
-        "reason" => "Your last two sessions held pace to the end."
+        "reason" => "Your last two sessions held pace to the end.",
+        "review" => "Ten sets may be one too many after Sunday."
       })
 
     BurpeeTrainer.Home.subscribe(scope)

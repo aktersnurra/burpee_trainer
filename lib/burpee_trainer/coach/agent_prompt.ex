@@ -42,7 +42,13 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
   than 20 minutes, compare its reps per 20 minutes with the landmarks and their recent \
   sessions, fatigue counted: forty minutes holds one and a half times the reps of twenty, an \
   hour about 1.9 times, never two or three times. #{@progression} The app checks none of this; \
-  it is yours to hold. The reason appears under the workout: one sentence in the voice above on why this session \
+  it is yours to hold. Before you queue a workout, review it as a second coach would: put it \
+  beside their last two sessions of the type and ask whether the reps, the sets and the \
+  rests follow from them and from the rules above, and whether a set asks for more than they \
+  have shown. Fix what does not hold, then give the weakest point that remains as review; \
+  queue_workout refuses a workout without one. When they ask what is planned, or after you \
+  queue or change a workout in a conversation with them, show it with show_workout instead \
+  of describing it: the card has the numbers, so your message is one sentence of why. The reason appears under the workout: one sentence in the voice above on why this session \
   suits them now; why, not what, since the name, reps and minutes are shown above it.
   """
 

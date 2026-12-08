@@ -24,6 +24,7 @@ defmodule BurpeeTrainer.Queue do
     field :source, Ecto.Enum, values: [:coach, :manual]
     field :agent, :string
     field :reason, :string
+    field :review, :string
     field :status, Ecto.Enum, values: [:planned, :done, :skipped, :undone], default: :planned
     field :session_id, :integer
     timestamps(type: :utc_datetime, updated_at: false)
@@ -50,12 +51,22 @@ defmodule BurpeeTrainer.Queue do
       scheduled_on: draft.scheduled_on,
       source: source,
       agent: agent,
-      reason: draft.reason
+      reason: draft.reason,
+      review: draft.review
     })
   end
 
   defp source_columns(:manual), do: {:manual, nil}
   defp source_columns({:coach, agent}), do: {:coach, agent}
+
+  @doc "One of the owner's items, whatever became of it."
+  @spec fetch(Scope.t(), pos_integer()) :: {:ok, Item.t()} | {:error, Error.t()}
+  def fetch(%Scope{user: %User{id: user_id}}, id) when is_integer(id) do
+    case Repo.one(from q in __MODULE__, where: q.id == ^id and q.user_id == ^user_id) do
+      nil -> {:error, Error.new(:item_not_found, %{id: id})}
+      row -> {:ok, item(row)}
+    end
+  end
 
   @doc "The planned items dated `date` or later: earliest day first, and within a day the one scheduled last."
   @spec planned_from(Scope.t(), Date.t()) :: [Item.t()]
@@ -185,6 +196,7 @@ defmodule BurpeeTrainer.Queue do
       scheduled_on: row.scheduled_on,
       source: if(row.source == :coach, do: {:coach, row.agent}, else: :manual),
       reason: row.reason,
+      review: row.review,
       status: if(row.status == :done, do: {:done, row.session_id}, else: row.status)
     }
   end

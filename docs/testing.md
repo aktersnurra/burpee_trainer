@@ -12,7 +12,7 @@ Delete tests that:
 - cover removed or unreachable code; or
 - duplicate a full flow without adding a distinct failure mode.
 
-The app makes no provider calls, so neither do the tests. Property-based tests cover the pure cores: the rest fitter, Home state, the queue's lifecycle (by example), weekly policy and week window, levels, goals and gauges, fatigue, coach memory batches, insight metrics, the set breakdown, and how a longer session's reps scale (`Coach.Endurance`). `PlanCompiler` and `WorkoutRequest` validation are covered by examples.
+The app makes no provider calls, so neither do the tests. Property-based tests cover the pure cores: the rest fitter, Home state, the queue's lifecycle (by example), weekly policy and week window, levels, goals and gauges, fatigue, coach memory batches, insight metrics, the set breakdown, the workout card's payload (`Mcp.WorkoutCard`), and how a longer session's reps scale (`Coach.Endurance`). `PlanCompiler` and `WorkoutRequest` validation are covered by examples.
 
 ## Core flow suite
 

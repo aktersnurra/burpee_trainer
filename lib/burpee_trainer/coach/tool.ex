@@ -5,6 +5,10 @@ defmodule BurpeeTrainer.Coach.Tool do
   @callback schema() :: map()
   @callback call(BurpeeTrainer.Accounts.Scope.t(), map(), map()) ::
               {:ok, map()} | {:ok, map(), map()} | {:error, String.t()}
+  @doc "Protocol metadata for the tool's listing: a card it shows, or who may call it."
+  @callback meta() :: map()
+  @optional_callbacks meta: 0
+
   def definition(module),
     do: %{name: module.name(), description: module.description(), schema: module.schema()}
 

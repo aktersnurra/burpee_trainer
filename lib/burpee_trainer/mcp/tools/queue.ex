@@ -15,7 +15,7 @@ defmodule BurpeeTrainer.Mcp.Tools.GetQueue do
     do:
       "The athlete's queue of dated workouts from a day on (today when from is left out): " <>
         "each with its id, date, workout, who queued it (source coach or manual, and the " <>
-        "agent), the reason, and its status: planned, done (with session_id), undone (the " <>
+        "agent), the reason and your review of it, and its status: planned, done (with session_id), undone (the " <>
         "athlete picked another workout in its place) or skipped. " <>
         "Home shows the first planned item dated today or later; a planned item from a past " <>
         "day is yours to skip (skip_queue_item). When you mention a queued workout, link " <>
@@ -69,6 +69,7 @@ defmodule BurpeeTrainer.Mcp.Tools.GetQueue do
       "source" => source,
       "agent" => agent,
       "reason" => item.reason,
+      "review" => item.review,
       "status" => status,
       "session_id" => session_id
     }
@@ -110,7 +111,9 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
       "Queue a workout for a day; Home shows it with your name and your one-sentence " <>
         "reason; the athlete can pick another in its place. Give a workout_id from the " <>
         "library, or a new workout in create_workout's form. Read get_queue first and do " <>
-        "not queue again what the athlete replaced for that day."
+        "not queue again what the athlete replaced for that day. Before you call this, " <>
+        "check the workout against their last sessions and the rules as a second coach " <>
+        "would, fix what does not hold, and give what is still open as review."
 
   def schema,
     do:
@@ -128,21 +131,32 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
             "type" => "string",
             "maxLength" => Rationale.max_length(),
             "description" => Rationale.description()
+          },
+          "review" => %{
+            "type" => "string",
+            "maxLength" => Rationale.max_length(),
+            "description" =>
+              "One plain sentence: the weakest point of this workout as a second coach would " <>
+                "put it, after you checked it against their last sessions and the rules. " <>
+                "The athlete is not shown it; you read it back in get_queue."
           }
         },
-        ["date", "reason"]
+        ["date", "reason", "review"]
       )
 
-  def call(scope, %{"date" => date, "reason" => reason} = args, _) when map_size(args) == 3 do
+  def call(scope, %{"date" => date, "reason" => reason, "review" => review} = args, _)
+      when map_size(args) == 4 do
     with {:ok, date} <- date(date),
          {:ok, _} <- Rationale.validate(reason),
+         {:ok, _} <- review(review),
          {:ok, plan_id} <- plan_id(scope, args),
-         {:ok, draft} <- Draft.coach({:plan, plan_id}, date, @agent, reason),
+         {:ok, draft} <- Draft.coach({:plan, plan_id}, date, @agent, reason, review),
          {:ok, item} <- Queue.schedule(scope, draft) do
       Home.broadcast_changed(scope)
       {:ok, %{"item" => GetQueue.encode(scope, item)}}
     else
-      {:error, %Error{code: :reason_invalid, context: %{message: message}}} ->
+      {:error, %Error{code: code, context: %{message: message}}}
+      when code in [:reason_invalid, :review_invalid] ->
         {:error, message}
 
       {:error, %Error{}} ->
@@ -157,7 +171,8 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
   end
 
   def call(_, _, _),
-    do: {:error, "queue_workout takes a date, a reason and either workout_id or workout"}
+    do:
+      {:error, "queue_workout takes a date, a reason, a review and either workout_id or workout"}
 
   defp date(iso) when is_binary(iso) do
     case Date.from_iso8601(iso) do
@@ -167,6 +182,12 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
   end
 
   defp date(_), do: {:error, "date must be an ISO date such as 2026-12-07"}
+
+  # Checked before a new workout is stored, so a refused call leaves nothing behind.
+  defp review(review) do
+    with {:error, message} <- Rationale.validate(review),
+         do: {:error, String.replace(message, "rationale", "review")}
+  end
 
   defp plan_id(scope, %{"workout_id" => id}) when is_integer(id) do
     case Workouts.get_library_plan(scope, id) do

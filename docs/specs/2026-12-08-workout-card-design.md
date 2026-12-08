@@ -1,0 +1,106 @@
+# The workout card in Claude
+
+Status: approved by the owner on 2026-12-08 and built, the coach's review included. The
+drawings are the "Final" rows of the design canvas ("Burpee trainer: queue Home UI"). The
+card has run only against a stand-in host, not yet in Claude.
+
+## What the owner sees
+
+Asked "what's today?", Claude answers with one sentence of why and a card the app draws inside
+the chat:
+
+- the day, the workout's name, and one line: minutes, reps, and the change from last time;
+- the path: reps per session of this goal so far, today as an open ring, and a dotted line
+  from the goal's baseline to its target;
+- the reps of each set in a row, with a mark over each set that changed;
+- "All 8 sets" on the left and the play button on the right. The list opens below that line.
+
+The open list shows each set's reps, work and rest. Under it is one sentence and up to two
+suggestions Claude wrote for the whole workout. A tap on a set shows that set's sentence and
+suggestions under its row. A tap on a suggestion sends it as the owner's message; Claude
+changes the workout through the queue tools and shows a new card. A long session folds equal
+sets into runs ("7–16"); a tap opens a run.
+
+A card that is no longer the plan has no play button and no suggestions: done ("Done, 43
+reps" and the path), a missed day ("Not done"), replaced or skipped ("No longer planned").
+A past day shows its date. A card for a day other than today names the day.
+With no goal there is no dotted line; with no history there is no graph.
+
+## Rules
+
+- The card draws and decides nothing. Every number comes from the app's facts; every sentence
+  and suggestion comes from Claude.
+- Tools that read or plan stay text only. One tool shows the card, so Claude reads and plans
+  as often as it needs and shows once.
+- What the card shows, the model gets as data: one payload feeds both.
+- A suggestion is a message, never an edit. The card writes nothing to the app.
+- The card reads the item's status every time it is drawn, so an old card in the chat goes
+  quiet by itself.
+
+## MCP
+
+`show_workout` takes a queue item `id` and what Claude wrote: `why` and up to two
+`suggestions` for the workout, and optionally, per set, a `why` and up to two `suggestions`.
+Each sentence passes `Coach.Rationale`. It returns the card's payload as `structuredContent`
+and names the card (`_meta.ui.resourceUri`). Its description says the result is shown to the
+athlete as a card and is not to be repeated in text.
+
+The payload, built by a pure function from the queue item, its workout, the goal for that
+burpee type and the sessions since the goal's baseline:
+
+- `item`: id, date, status, the app's link (`/w/<id>`);
+- `workout`: name, minutes, reps, and each set's reps, work and rest;
+- `previous`: the last session of the same burpee type and length (within ten seconds,
+  warm-ups left out) before the item's day: what was done, what was planned, and the
+  planned reps per set. "Up from 40" is against what was planned then. A set carries `was`
+  only when both workouts have as many sets;
+- `path`: dated reps per session of that type and length, and the goal's baseline and
+  target when a goal is active and the workout is 20 minutes (a goal is counted in those).
+  Without a goal the path looks back eight weeks;
+- `coach`: the sentences and suggestions, as given.
+
+`get_workout_card` (queue item `id`) returns the same payload without `coach`. Only the card
+calls it (`_meta.ui.visibility: ["app"]`), when it is drawn again.
+
+The card is one HTML resource, `ui://burpee/workout-card`, type `text/html;profile=mcp-app`,
+listed and read through the server's existing `resources/*`. It takes the host's theme and
+type, has no background or border of its own, reports its height, and holds no scroll.
+
+What the card tells the host:
+
+| The owner | The card |
+|---|---|
+| taps play | opens `/w/<id>` (`ui/open-link`) |
+| taps a suggestion | sends its text as the owner's message (`ui/message`) |
+| taps a set | tells the model which set is selected (`ui/update-model-context`) |
+
+A host that draws no cards still gets the payload as text, and `get_queue` already tells
+Claude to link to `/w/<id>`.
+
+## The coach reviews its plan
+
+`Coach.AgentPrompt` has a step: before
+queueing, Claude checks its workout against the last sessions and the rules and says what it
+would criticise. `queue_workout` takes a `review` (one sentence, checked like a reason) and
+refuses without it. The app stores it with the item (`queue_items.review`), returns it in
+`get_queue` and shows it nowhere.
+
+## Not in this spec
+
+The week card and the card that eases off (the beat line over the path) are drawn on the
+canvas and come after this one. A done card seen on a later day is not drawn.
+
+## To check in the build
+
+- Whether Claude's mobile apps draw MCP cards; the web and desktop apps do.
+- The domain Claude needs for the card's frame (`_meta.ui.domain`) and its content policy.
+- That a short inert card does not jump while it loads: the payload a card was drawn from
+  carries its status.
+
+## Tests
+
+A property for the payload function: differences against `previous` add up to the change in
+total reps. Folding sets into runs is the card's own drawing and has no test. Tool tests: `show_workout` and `get_workout_card`
+refuse another user's item; a sentence that fails `Rationale` shows nothing. The card's
+accessibility contract (the play button's name, the expander's `aria-expanded`, 44px targets,
+reduced motion) was checked by hand in a browser; the page has no automated test.

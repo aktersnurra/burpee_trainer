@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workout</title>
+<style>
+:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#3f73b8}
+:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#a9cdf5}
+:root{--bg:var(--color-background-primary,var(--f-bg));--text:var(--color-text-primary,var(--f-text));--muted:var(--color-text-secondary,var(--f-muted));--fill:var(--color-background-secondary,var(--f-fill));--line:var(--color-border-secondary,var(--f-line));--inv:var(--color-background-inverse,var(--f-inv));--invt:var(--color-text-inverse,var(--f-invt));--ring:var(--color-ring-primary,var(--f-ring))}
+html,body{margin:0;background:transparent}
+body{color:var(--text);font-family:var(--font-sans,system-ui,sans-serif);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+p{margin:0}
+button,a{font:inherit;cursor:pointer;border:0;padding:0;background:transparent;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .18s ease,background-color .18s ease}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+button:active,a:active{transform:scale(.97);transition-duration:60ms}
+button:disabled{cursor:default;opacity:.5;transform:none}
+.card{display:flex;flex-direction:column;align-items:flex-start;font-variant-numeric:tabular-nums;padding:2px 10px 4px;overflow:hidden;max-width:480px;box-sizing:border-box}
+.card.wait{min-height:320px}
+.small{font-size:14px;line-height:1.4}
+.mute{color:var(--muted)}
+h2{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
+.inert h2{color:var(--muted)}
+.inert.done h2{color:var(--text)}
+.status{display:flex;align-items:center;gap:6px;min-height:32px;margin-top:6px}
+svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
+.sets{display:grid;width:100%;margin-top:12px}
+.sets span{height:32px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.sets .up{color:var(--text);font-weight:600}
+.sets .n{height:18px;font-size:14px;color:var(--text)}
+.sets.many{font-size:14px}
+.sets.many .n{font-size:12px}
+.acts{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:14px}
+.more{display:inline-flex;align-items:center;gap:6px;height:44px;color:var(--muted)}
+.chev{display:grid;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.go{display:inline-flex;align-items:center;justify-content:center;width:76px;height:44px;border-radius:22px;background:var(--inv);color:var(--invt)}
+.go:focus-visible,.pill:focus-visible{border-radius:22px}
+.detail{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;width:100%;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1),opacity .2s ease,visibility 0s linear .3s}
+.detail.open{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1),opacity .25s ease .05s,visibility 0s}
+.detail>div{min-height:0;overflow:hidden;padding:0 10px;margin:0 -10px}
+.list{width:100%;display:flex;flex-direction:column}
+.lrow{display:grid;grid-template-columns:44px 1fr 72px 72px;align-items:center;width:100%;height:44px;padding:0 10px;margin:0 -10px;box-sizing:content-box;border-radius:10px;text-align:left}
+.runs .lrow{grid-template-columns:64px 1fr 72px 72px}
+.lrow.head{height:28px}
+.lrow>span:nth-child(n+3){text-align:right}
+.lrow[aria-pressed="true"]{background:var(--fill);font-weight:600}
+.lrow:focus-visible{outline-offset:-2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.lrow .was{margin-left:6px;font-weight:400}
+.under{padding:2px 0 14px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pill{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:10px 16px;border-radius:22px;background:var(--fill);text-align:left}
+.text{display:inline-flex;align-items:center;height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
+@media (hover:hover){.go:hover{opacity:.86}.more:hover{color:var(--text)}.pill:not(:disabled):hover{background:var(--line)}}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<section id="card" class="card wait" aria-label="Workout"><p class="small mute">Reading the workout</p></section>
+<p id="status" class="sr" role="status"></p>
+<script>
+(function () {
+  "use strict";
+
+  // The host: JSON-RPC 2.0 over postMessage, as the MCP Apps specification (2026-01-26) has it.
+  var host = window.parent;
+  var nextId = 1;
+  var pending = {};
+
+  function post(message) { host.postMessage(message, "*"); }
+  function notify(method, params) { post({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function request(method, params) {
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      pending[id] = { resolve: resolve, reject: reject };
+      post({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    });
+  }
+
+  var state = { data: null, id: null, open: false, picked: null, opened: {}, sent: null, failed: false, link: false };
+  var root = document.getElementById("card");
+  var status = document.getElementById("status");
+  function announce(text) { status.textContent = text; }
+
+  window.addEventListener("message", function (event) {
+    var message = event.data;
+    if (event.source !== host || !message || message.jsonrpc !== "2.0") return;
+
+    if (message.method === undefined) {
+      var waiting = pending[message.id];
+      if (!waiting) return;
+      delete pending[message.id];
+      if (message.error) waiting.reject(message.error); else waiting.resolve(message.result);
+      return;
+    }
+
+    var params = message.params || {};
+    switch (message.method) {
+      case "ui/notifications/tool-input":
+        if (params.arguments && typeof params.arguments.id === "number") state.id = params.arguments.id;
+        break;
+      case "ui/notifications/tool-result":
+        if (params.isError || !params.structuredContent) { state.failed = true; render(); break; }
+        show(params.structuredContent);
+        refresh();
+        break;
+      case "ui/notifications/tool-cancelled":
+        state.failed = true; render();
+        break;
+      case "ui/notifications/host-context-changed":
+        applyContext(params); render();
+        break;
+      case "ui/resource-teardown":
+      case "ping":
+        if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: {} });
+        break;
+      default:
+        if (message.id !== undefined)
+          post({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  function applyContext(context) {
+    if (!context) return;
+    var style = document.documentElement.style;
+    if (context.theme) document.documentElement.setAttribute("data-theme", context.theme);
+    var variables = context.styles && context.styles.variables;
+    if (variables) Object.keys(variables).forEach(function (name) {
+      if (name.indexOf("--") === 0 && typeof variables[name] === "string") style.setProperty(name, variables[name]);
+    });
+    var fonts = context.styles && context.styles.css && context.styles.css.fonts;
+    if (typeof fonts === "string" && !document.getElementById("host-fonts")) {
+      var sheet = document.createElement("style");
+      sheet.id = "host-fonts";
+      sheet.textContent = fonts;
+      document.head.appendChild(sheet);
+    }
+  }
+
+  function show(data) {
+    // What Claude wrote comes once, with the first result; a later read brings only the facts.
+    if (!data.coach && state.data && state.data.coach) data.coach = state.data.coach;
+    state.data = data;
+    state.id = data.item.id;
+    state.failed = false;
+    render();
+  }
+
+  // An old card in the chat is drawn from the result it was made with: read what became of the item.
+  function refresh() {
+    if (state.id === null) return Promise.resolve();
+    return request("tools/call", { name: "get_workout_card", arguments: { id: state.id } }).then(function (result) {
+      if (result && !result.isError && result.structuredContent) show(result.structuredContent);
+      else if (!state.data) { state.failed = true; render(); }
+    }, function () {
+      if (!state.data) { state.failed = true; render(); }
+    });
+  }
+
+  // DOM helpers: every string from the payload goes in as text, never as markup.
+  var SVG = "http://www.w3.org/2000/svg";
+  function h(tag, attrs) {
+    var node = document.createElement(tag);
+    fill(node, attrs, arguments, 2);
+    return node;
+  }
+  function s(tag, attrs) {
+    var node = document.createElementNS(SVG, tag);
+    fill(node, attrs, arguments, 2);
+    return node;
+  }
+  function fill(node, attrs, children, from) {
+    Object.keys(attrs || {}).forEach(function (name) {
+      var value = attrs[name];
+      if (value === null || value === undefined || value === false) return;
+      if (name === "onclick") node.addEventListener("click", value);
+      else node.setAttribute(name, value === true ? "" : value);
+    });
+    for (var i = from; i < children.length; i++) {
+      var child = children[i];
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(typeof child === "object" ? child : document.createTextNode(String(child)));
+    }
+  }
+  function icon(path, size, filled) {
+    var attrs = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": "true" };
+    if (filled) attrs.fill = "currentColor";
+    else { attrs.fill = "none"; attrs.stroke = "currentColor"; attrs["stroke-width"] = 2; attrs["stroke-linecap"] = "round"; attrs["stroke-linejoin"] = "round"; }
+    return s("svg", attrs, s("path", { d: path }));
+  }
+  var PLAY = "M6 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 6 4.5z";
+  var CHEVRON = "M19.5 8.25l-7.5 7.5-7.5-7.5";
+  var CHECK = "M4.5 12.75l6 6 9-13.5";
+
+  // Dates are the athlete's local days, as ISO strings; the card only labels and spaces them.
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dayNumber(iso) { return Math.round(Date.parse(iso + "T00:00:00Z") / 86400000); }
+  function shortDate(iso) { var d = new Date(iso + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; }
+  function weekday(iso) { return DAYS[new Date(iso + "T00:00:00Z").getUTCDay()]; }
+  function dayLabel(item) {
+    var ahead = dayNumber(item.date) - dayNumber(item.today);
+    if (ahead === 0) return "Today";
+    var date = weekday(item.date) + " " + shortDate(item.date);
+    return ahead === 1 ? "Tomorrow, " + date : date;
+  }
+  function clock(seconds) {
+    if (seconds === null || seconds === undefined) return "–";
+    var whole = Math.round(seconds);
+    return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+  }
+  function minutes(seconds) { return Math.round(seconds / 6) / 10 + " min"; }
+  function signed(n) { return (n > 0 ? "+" : "−") + Math.abs(n); }
+
+  function isLive(item) { return item.status === "planned" && dayNumber(item.date) >= dayNumber(item.today); }
+
+  function statusLine(item) {
+    if (item.status === "done")
+      return h("p", { class: "status small" }, icon(CHECK, 14), "Done" + (item.done_reps === null ? "" : ", " + item.done_reps + " reps"));
+    if (item.status === "planned") return h("p", { class: "status small mute" }, "Not done");
+    return h("p", { class: "status small mute" }, "No longer planned");
+  }
+
+  function subtitle(data, live) {
+    var workout = data.workout, previous = data.previous;
+    if (data.item.status === "done") return minutes(workout.duration_sec);
+    var line = minutes(workout.duration_sec) + ", " + workout.reps + " reps";
+    var before = previous && (previous.planned_reps === null ? previous.reps : previous.planned_reps);
+    if (live && typeof before === "number" && before !== workout.reps)
+      line += (workout.reps > before ? ", up from " : ", down from ") + before;
+    return line;
+  }
+
+  // Reps per session as a line, today's as a ring, and the dotted plan from the goal's start to its target.
+  function chart(data, width) {
+    var item = data.item, path = data.path, goal = path.goal, done = item.status === "done";
+    if (!path.points.length && !goal) return null;
+    var todayReps = done && item.done_reps !== null ? item.done_reps : data.workout.reps;
+    var points = path.points.map(function (p) { return { day: dayNumber(p.date), reps: p.reps }; });
+    var today = { day: dayNumber(item.date), reps: todayReps };
+    var all = points.concat([today]);
+    if (goal) all = all.concat([{ day: dayNumber(goal.from.date), reps: goal.from.reps }, { day: dayNumber(goal.to.date), reps: goal.to.reps }]);
+    var days = all.map(function (p) { return p.day; }), reps = all.map(function (p) { return p.reps; });
+    var d0 = Math.min.apply(null, days), d1 = Math.max.apply(null, days);
+    var lo = Math.min.apply(null, reps), hi = Math.max(Math.max.apply(null, reps), Math.ceil(lo * 1.25));
+    var left = 6, right = width - 12, top = 28, bottom = 124, height = 168;
+    function x(day) { return d1 === d0 ? right : left + (day - d0) / (d1 - d0) * (right - left); }
+    function y(value) { return hi === lo ? (top + bottom) / 2 : bottom - (value - lo) / (hi - lo) * (bottom - top); }
+    var colour = data.workout.burpee_type === "navy_seal" ? "var(--seal)" : "var(--six)";
+    var label = "Reps per session: " + points.map(function (p) { return p.reps; }).concat([(done ? "done " : "planned ") + todayReps]).join(", ") + ".";
+    if (goal) label += " The dotted line is the plan to " + goal.to.reps + " by " + shortDate(goal.to.date) + ".";
+    var svg = s("svg", { class: "path", width: width, height: height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": label });
+    var tx = x(today.day), ty = y(today.reps);
+
+    if (goal) {
+      var gx0 = x(dayNumber(goal.from.date)), gy0 = y(goal.from.reps), gx1 = x(dayNumber(goal.to.date)), gy1 = y(goal.to.reps);
+      svg.appendChild(s("line", { x1: gx0, y1: gy0, x2: gx1, y2: gy1, stroke: "var(--muted)", "stroke-width": 1.5, "stroke-dasharray": "1 6", "stroke-linecap": "round" }));
+      svg.appendChild(s("circle", { cx: gx1, cy: gy1, r: 3.5, fill: "var(--muted)" }));
+      // Beside today's own number the goal's goes under its dot, so the two never touch.
+      svg.appendChild(s("text", { x: Math.min(gx1 + 4, width), y: gx1 - tx < 48 ? gy1 + 22 : gy1 - 12, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, goal.to.reps));
+      var mx = tx + (gx1 - tx) * 0.5, my = gy0 + (gy1 - gy0) * ((mx - gx0) / ((gx1 - gx0) || 1));
+      if (gx1 - tx > 150) svg.appendChild(s("text", { x: mx, y: my + 22, "text-anchor": "middle", "font-size": 14, fill: "var(--muted)" }, "the plan"));
+      if (width - tx > 110) svg.appendChild(s("text", { x: width, y: 164, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, shortDate(goal.to.date)));
+    }
+
+    var line = points.concat([today]).map(function (p) { return x(p.day).toFixed(1) + "," + y(p.reps).toFixed(1); }).join(" ");
+    if (points.length) svg.appendChild(s("polyline", { points: line, fill: "none", stroke: colour, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    points.forEach(function (p) { svg.appendChild(s("circle", { cx: x(p.day), cy: y(p.reps), r: 3, fill: colour })); });
+    if (points.length) {
+      var first = points[0];
+      svg.appendChild(s("text", { x: x(first.day) - 2, y: Math.min(y(first.reps) + 22, 146), "font-size": 14, fill: "var(--muted)" }, first.reps));
+      if (tx > 110) svg.appendChild(s("text", { x: 0, y: 164, "font-size": 14, fill: "var(--muted)" }, shortDate(path.points[0].date)));
+    }
+    svg.appendChild(s("circle", done ? { cx: tx, cy: ty, r: 5.5, fill: colour } : { cx: tx, cy: ty, r: 5, fill: "var(--bg)", stroke: colour, "stroke-width": 2.5 }));
+    svg.appendChild(s("text", { x: Math.max(14, Math.min(tx, width - 14)), y: ty - 13, "text-anchor": "middle", "font-size": 16, "font-weight": 600, fill: "var(--text)" }, today.reps));
+    var under = dayNumber(item.date) === dayNumber(item.today) ? "Today" : weekday(item.date);
+    svg.appendChild(s("text", { x: Math.max(22, Math.min(tx, width - 22)), y: 164, "text-anchor": "middle", "font-size": 14, fill: "var(--text)" }, under));
+    return svg;
+  }
+
+  function strip(sets) {
+    var box = h("div", {
+      class: "sets" + (sets.length > 10 ? " many" : ""),
+      style: "grid-template-columns:repeat(" + sets.length + ",1fr)",
+      role: "img",
+      "aria-label": "Reps per set: " + sets.map(function (set) { return set.reps; }).join(", ")
+    });
+    sets.forEach(function (set) {
+      box.appendChild(h("span", { class: "n" }, changed(set) ? signed(set.reps - set.was) : ""));
+    });
+    sets.forEach(function (set) { box.appendChild(h("span", { class: changed(set) ? "up" : "" }, set.reps)); });
+    return box;
+  }
+  function changed(set) { return typeof set.was === "number" && set.was !== set.reps; }
+
+  // A long session shows equal neighbours as one row; a tap opens it.
+  function groups(sets) {
+    if (sets.length <= 8) return sets.map(function (set, i) { return [i]; });
+    var out = [];
+    sets.forEach(function (set, i) {
+      var run = out[out.length - 1], last = run && sets[run[run.length - 1]];
+      if (last && last.reps === set.reps && last.work_sec === set.work_sec && last.rest_sec === set.rest_sec && last.was === set.was) run.push(i);
+      else out.push([i]);
+    });
+    return out;
+  }
+
+  function coachFor(data, number) {
+    var entries = (data.coach && data.coach.sets) || [];
+    for (var i = 0; i < entries.length; i++) if (entries[i].set === number) return entries[i];
+    return null;
+  }
+
+  // Once a suggestion is sent the card's pills are spent: Claude answers with a new card.
+  function pills(texts, key) {
+    if (state.sent !== null) return state.sent === key ? h("p", { class: "small mute", style: "margin-top:8px" }, "Sent to Claude. The answer is below.") : null;
+    if (!texts || !texts.length) return null;
+    var box = h("div", { class: "pills" });
+    texts.forEach(function (text, i) {
+      box.appendChild(h("button", { class: "pill", type: "button", "data-key": key + ":" + i, onclick: function () { say(text, key); } }, text));
+    });
+    return box;
+  }
+
+  function row(data, index) {
+    var set = data.workout.sets[index], number = index + 1, pressed = state.picked === number;
+    var label = "Set " + number + ", " + set.reps + " reps" + (changed(set) ? ", was " + set.was : "") + ", work " + clock(set.work_sec) + ", rest " + (set.rest_sec === null ? "none" : clock(set.rest_sec));
+    return h("button", { class: "lrow", type: "button", "data-key": "set:" + number, "aria-pressed": String(pressed), "aria-label": label, onclick: function () { pick(pressed ? null : number); } },
+      h("span", { class: pressed ? "" : "mute" }, number),
+      h("span", { style: "font-weight:" + (changed(set) || pressed ? 600 : 400) }, set.reps, changed(set) && h("span", { class: "small mute was" }, "was " + set.was)),
+      h("span", null, clock(set.work_sec)),
+      h("span", null, clock(set.rest_sec)));
+  }
+
+  function runRow(data, run) {
+    var set = data.workout.sets[run[0]], name = (run[0] + 1) + "–" + (run[run.length - 1] + 1);
+    var label = "Sets " + (run[0] + 1) + " to " + (run[run.length - 1] + 1) + ", " + set.reps + " reps each" + (changed(set) ? ", was " + set.was : "") + ", work " + clock(set.work_sec) + ", rest " + (set.rest_sec === null ? "none" : clock(set.rest_sec)) + ". Opens the sets.";
+    return h("button", { class: "lrow", type: "button", "data-key": "set:" + (run[0] + 1), "aria-label": label, onclick: function () { state.opened[run[0]] = true; renderList(); } },
+      h("span", { class: "mute" }, name),
+      h("span", { style: "font-weight:" + (changed(set) ? 600 : 400) }, set.reps, changed(set) && h("span", { class: "small mute was" }, "was " + set.was)),
+      h("span", null, clock(set.work_sec)),
+      h("span", null, clock(set.rest_sec)));
+  }
+
+  function listing(data) {
+    var runs = groups(data.workout.sets), folded = runs.some(function (run) { return run.length > 1; });
+    var list = h("div", { class: "list" + (folded ? " runs" : "") },
+      h("div", { class: "lrow head small mute", "aria-hidden": "true" }, h("span", null, "Set"), h("span", null, "Reps"), h("span", null, "Work"), h("span", null, "Rest")));
+    runs.forEach(function (run) {
+      if (run.length > 1 && !state.opened[run[0]]) { list.appendChild(runRow(data, run)); return; }
+      run.forEach(function (index) {
+        list.appendChild(row(data, index));
+        if (state.picked !== index + 1) return;
+        var coach = coachFor(data, index + 1);
+        list.appendChild(h("div", { class: "under" },
+          h("p", { class: "small mute", style: "margin-top:6px" }, coach ? coach.why : "Set " + (index + 1) + " is selected. Tell Claude what to change."),
+          coach && pills(coach.suggestions, "set" + (index + 1))));
+      });
+    });
+    var coach = data.coach;
+    return h("div", { style: "padding-bottom:20px" },
+      h("p", { class: "small mute", style: "margin:2px 0 6px" }, folded ? "Sets that are the same are shown together. Tap a row to open it." : "Tap a set to change just that one."),
+      list,
+      coach && h("p", { class: "small mute", style: "margin-top:14px" }, coach.why),
+      coach && pills(coach.suggestions, "workout"));
+  }
+
+  // Redrawing replaces the nodes, so the focused control is found again by its key.
+  function keepFocus(draw) {
+    var active = document.activeElement, key = active && active.getAttribute && active.getAttribute("data-key");
+    draw();
+    var again = key && root.querySelector('[data-key="' + key + '"]');
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // Only the list changes on a tap inside it; the header, the graph and the foot stay as they are.
+  function renderList() {
+    var holder = document.getElementById("all-sets-body");
+    if (!holder || !state.data) return;
+    keepFocus(function () { holder.textContent = ""; holder.appendChild(listing(state.data)); });
+  }
+
+  function toggle() {
+    state.open = !state.open;
+    if (!state.open) { state.opened = {}; }
+    var detail = document.getElementById("all-sets"), button = root.querySelector(".more");
+    detail.classList.toggle("open", state.open);
+    button.setAttribute("aria-expanded", String(state.open));
+    if (state.open) renderList();
+  }
+
+  function render() { keepFocus(draw); }
+
+  function draw() {
+    var data = state.data;
+    root.textContent = "";
+    if (!data) {
+      root.className = "card" + (state.failed ? "" : " wait");
+      if (state.failed) {
+        root.appendChild(h("p", null, "Couldn't show the workout."));
+        if (state.id !== null) root.appendChild(h("button", { class: "text", type: "button", "data-key": "retry", onclick: function () { state.failed = false; render(); refresh(); } }, "Try again"));
+        else root.appendChild(h("p", { class: "small mute", style: "margin-top:4px" }, "Ask Claude to show it again."));
+      } else root.appendChild(h("p", { class: "small mute" }, "Reading the workout"));
+      return;
+    }
+
+    var item = data.item, workout = data.workout, live = isLive(item), done = item.status === "done";
+    var width = Math.max(240, Math.floor(root.clientWidth - 20));
+    root.className = "card" + (live ? "" : " inert") + (done ? " done" : "");
+    root.setAttribute("aria-label", dayLabel(item) + ": " + workout.name);
+    root.appendChild(h("p", { class: "small mute" }, dayLabel(item)));
+    root.appendChild(h("h2", null, workout.name));
+    root.appendChild(h("p", { class: "mute", style: "margin-top:2px" }, subtitle(data, live)));
+    if (!live) root.appendChild(statusLine(item));
+    if (live || done) { var drawn = chart(data, width); if (drawn) root.appendChild(drawn); }
+    if (!live) return;
+
+    // Past twenty sets the row of reps is too tight to read; the list has them.
+    var count = workout.sets.length;
+    if (count <= 20) root.appendChild(strip(workout.sets));
+    root.appendChild(h("div", { class: "acts" },
+      h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
+        count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14))),
+      h("a", { class: "go", href: item.url, target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true))));
+    if (state.link) root.appendChild(h("a", { class: "text small", href: item.url, target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
+    root.appendChild(h("div", { id: "all-sets", class: "detail" + (state.open ? " open" : "") }, h("div", { id: "all-sets-body" }, listing(data))));
+  }
+
+  // The host opens the runner; where it will not, the browser is asked, and failing that a plain link is shown.
+  function start(event) {
+    event.preventDefault();
+    var url = state.data.item.url;
+    request("ui/open-link", { url: url }).catch(function () {
+      var opened = null;
+      try { opened = window.open(url, "_blank", "noopener"); } catch (error) { opened = null; }
+      if (!opened && !state.link) { state.link = true; render(); }
+    });
+  }
+
+  // A suggestion is the athlete's own message to Claude; the card changes nothing itself.
+  function say(text, key) {
+    if (state.sent !== null) return;
+    state.sent = key;
+    renderList();
+    announce("Sent to Claude. The answer is below.");
+    request("ui/message", { role: "user", content: { type: "text", text: text } })
+      .catch(function () { return request("ui/message", { role: "user", content: [{ type: "text", text: text }] }); })
+      .catch(function () { state.sent = null; renderList(); announce("Couldn't send. Nothing changed."); });
+  }
+
+  // Tells Claude which set is selected, so "make this one easier" needs no set number.
+  function pick(number) {
+    state.picked = number;
+    renderList();
+    var data = state.data, text = "No set is selected on the workout card.";
+    if (number !== null) {
+      var set = data.workout.sets[number - 1];
+      text = "On the card for queue item " + data.item.id + " (" + data.workout.name + "), the athlete selected set " + number + ": " + set.reps + " reps" + (changed(set) ? ", was " + set.was : "") + ".";
+    }
+    request("ui/update-model-context", { content: [{ type: "text", text: text }] }).catch(function () {});
+  }
+
+  // Coming back to the chat, the card reads what became of its workout.
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && state.data) refresh(); });
+  window.addEventListener("focus", function () { if (state.data) refresh(); });
+
+  var lastWidth = 0;
+  new ResizeObserver(function () {
+    var box = document.documentElement.getBoundingClientRect();
+    notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
+    if (state.data && Math.abs(root.clientWidth - lastWidth) > 1) { lastWidth = root.clientWidth; render(); }
+  }).observe(document.documentElement);
+
+  request("ui/initialize", {
+    appInfo: { name: "burpee-workout-card", version: "1.0.0" },
+    appCapabilities: {},
+    protocolVersion: "2026-01-26"
+  }).then(function (result) {
+    applyContext(result && result.hostContext);
+    notify("ui/notifications/initialized");
+  }, function () {
+    state.failed = true; render();
+  });
+})();
+</script>
+</body>
+</html>

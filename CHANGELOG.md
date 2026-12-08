@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-08 — The workout as a card in Claude
+
+- **The card**: Claude can show a queued workout inside the chat (`show_workout`): the day and name, minutes and reps with the change from last time, the path of reps per session toward the goal, each set's reps, and a play button that opens the runner. "All 8 sets" opens every set's reps, work and rest; a long session folds equal sets into runs.
+- **Suggestions**: under the sets, one sentence and up to two changes Claude expects you to want; a tap on a set shows that set's own. A tap on a suggestion sends it as your message, and Claude changes the workout. The card changes nothing itself.
+- **Old cards go quiet**: a card whose workout was done, replaced, skipped or missed has no play button and no suggestions.
+- **The coach reviews its plan**: `queue_workout` now needs a `review`, one sentence on the workout's weakest point after Claude checked it against your last sessions and the rules. It is stored with the queue item and shown nowhere in the app.
+- **Database**: `queue_items.review`.
+- **Not checked yet**: the card has run only against a stand-in host. It has not been opened in Claude; whether Claude's phone apps draw it is unknown.
+
 ## 2026-12-07 — The app stops coaching; Home is a queue
 
 - **No LLM in the app**: the app no longer calls a model. Edit and New (the studio), the Coach page and its chat, automatic planning after a session and on Monday, session insights, the app's own look back and the background memory review are gone, with their provider settings (`LLM_PROVIDER_*`, `DECISIONS_*`, `COACH_CLAIM`), the call ledger, the evals and Oban.
