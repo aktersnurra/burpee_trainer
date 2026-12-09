@@ -6,6 +6,7 @@
 - **Weekend check**: on the last two days of the week, with more workouts still planned than days left, Home adds one line ("3 workouts left, 2 days") and a link that opens Claude to reschedule. Play still starts the workout shown.
 - **Claude's instructions** say the same, so it no longer treats a missed day's workout as hidden.
 - **Cards change in place**: each card now offers Claude a tool of its own. After Claude changes a workout it can redraw the card you are looking at as the new one, with its new sentence and suggestions (`update_card`), and reread the week on an open week card (`refresh_week_card`). Claude asks you to approve each call unless you choose "Always allow". This uses a draft part of the MCP Apps specification: where Claude does not support it, Claude shows a new card as before.
+- **Reps per minute on the card**: the row of reps per set ("17 17 17 17…") is now a row of bars, one per minute of the workout, as tall as the reps in that minute. What changed in a set since last time is still in the list of sets.
 - **Empty Home**: with nothing planned, Home has the same head as its other states: "Today", "Nothing planned" and Claude's icon on "Ask Claude to plan it", then the library at the width of the week bar.
 - **Not checked yet**: the cards' own tools ran only against a stand-in host, not in Claude. The weekend line was drawn in a browser from the same markup, not on a real Saturday.
 

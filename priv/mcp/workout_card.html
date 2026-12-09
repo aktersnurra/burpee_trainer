@@ -24,12 +24,10 @@ h2{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:
 .inert.done h2{color:var(--text)}
 .status{display:flex;align-items:center;gap:6px;min-height:32px;margin-top:6px}
 svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
-.sets{display:grid;width:100%;margin-top:12px}
-.sets span{height:32px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
-.sets .up{color:var(--text);font-weight:600}
-.sets .n{height:18px;font-size:14px;color:var(--text)}
-.sets.many{font-size:14px}
-.sets.many .n{font-size:12px}
+.pace{width:100%;margin-top:14px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:44px}
+.bars span{flex:1;min-width:0;border-radius:2px 2px 0 0;background:var(--text);opacity:.82}
+.axis{display:flex;justify-content:space-between;margin-top:4px;font-variant-numeric:tabular-nums}
 .acts{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:14px}
 .more{display:inline-flex;align-items:center;gap:6px;height:44px;color:var(--muted)}
 .chev{display:grid;transition:transform .3s cubic-bezier(.22,1,.36,1)}
@@ -335,18 +333,32 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     return svg;
   }
 
-  function strip(sets) {
-    var box = h("div", {
-      class: "sets" + (sets.length > 10 ? " many" : ""),
-      style: "grid-template-columns:repeat(" + sets.length + ",1fr)",
-      role: "img",
-      "aria-label": "Reps per set: " + sets.map(function (set) { return set.reps; }).join(", ")
-    });
+  // Reps in each minute of the workout, as bars: where the work sits and where the rests are.
+  function minuteReps(sets) {
+    var bins = [], at = 0;
     sets.forEach(function (set) {
-      box.appendChild(h("span", { class: "n" }, changed(set) ? signed(set.reps - set.was) : ""));
+      var end = at + set.work_sec, rate = set.work_sec > 0 ? set.reps / set.work_sec : 0;
+      for (var t = at; t < end;) {
+        var bin = Math.floor(t / 60), until = Math.min(end, (bin + 1) * 60);
+        bins[bin] = (bins[bin] || 0) + rate * (until - t);
+        t = until;
+      }
+      at = end + (set.rest_sec || 0);
     });
-    sets.forEach(function (set) { box.appendChild(h("span", { class: changed(set) ? "up" : "" }, set.reps)); });
-    return box;
+    for (var i = 0, n = Math.max(bins.length, Math.ceil(at / 60)); i < n; i++) bins[i] = bins[i] || 0;
+    return bins;
+  }
+  function pace(sets) {
+    var bins = minuteReps(sets), peak = Math.max.apply(null, bins.concat([1]));
+    var bars = h("div", { class: "bars" });
+    bins.forEach(function (reps) {
+      bars.appendChild(h("span", { style: "height:" + Math.max(reps > 0 ? 6 : 2, Math.round(reps / peak * 100)) + "%" }));
+    });
+    return h("div", {
+      class: "pace",
+      role: "img",
+      "aria-label": "Reps in each minute: " + bins.map(function (reps) { return Math.round(reps); }).join(", ")
+    }, bars, h("p", { class: "small mute axis" }, h("span", null, "Reps per minute, up to " + Math.round(peak)), h("span", null, bins.length + " min")));
   }
   function changed(set) { return typeof set.was === "number" && set.was !== set.reps; }
 
@@ -472,9 +484,8 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     if (live || done) { var drawn = chart(data, width); if (drawn) root.appendChild(drawn); }
     if (!live) return;
 
-    // Past twenty sets the row of reps is too tight to read; the list has them.
     var count = workout.sets.length;
-    if (count <= 20) root.appendChild(strip(workout.sets));
+    root.appendChild(pace(workout.sets));
     root.appendChild(h("div", { class: "acts" },
       h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
         count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14))),

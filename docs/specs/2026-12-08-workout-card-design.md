@@ -12,7 +12,8 @@ the chat:
 - the day, the workout's name, and one line: minutes, reps, and the change from last time;
 - the path: reps per session of this goal so far, today as an open ring, and a dotted line
   from the goal's baseline to its target;
-- the reps of each set in a row, with a mark over each set that changed;
+- the reps in each minute of the workout as bars, so the work and the rests show at a glance
+  (a set's change from last time is in the open list);
 - "All 8 sets" on the left; on the right the camera and the warm-up as two icon toggles, then
   the play button. The list opens below that line.
 
