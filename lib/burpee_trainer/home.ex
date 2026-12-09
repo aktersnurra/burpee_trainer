@@ -21,11 +21,15 @@ defmodule BurpeeTrainer.Home do
   def facts(%Scope{} = scope, %DateTime{} = now) do
     with {:ok, slot} <- Policy.required_slot(scope, now),
          {:ok, results} <- History.results(scope, now) do
+      planned = planned(scope, slot.week_start)
+      week_end = Date.add(slot.week_start, 6)
+
       {:ok,
        %Facts{
          slot: slot,
          started_session: Workouts.current_started_session(scope),
-         next: scope |> planned(slot.slot_date) |> List.first(),
+         next: List.first(planned),
+         week_left: Enum.count(planned, &(Date.compare(&1.item.scheduled_on, week_end) != :gt)),
          results: results
        }}
     else
@@ -37,12 +41,13 @@ defmodule BurpeeTrainer.Home do
   defdelegate state(facts), to: State, as: :derive
 
   @doc """
-  The planned items dated `today` or later, in Home's order, each with its workout. An item
-  whose workout can no longer be started (archived, say) is passed over.
+  The planned items dated `from` or later, in Home's order, each with its workout. Home reads
+  from the week's first day, so a workout not done on its day stays next until the week ends.
+  An item whose workout can no longer be started (archived, say) is passed over.
   """
   @spec planned(Scope.t(), Date.t()) :: [Next.t()]
-  def planned(%Scope{} = scope, %Date{} = today) do
-    for item <- Queue.planned_from(scope, today),
+  def planned(%Scope{} = scope, %Date{} = from) do
+    for item <- Queue.planned_from(scope, from),
         workout = workout(scope, item.workout),
         do: %Next{item: item, workout: workout}
   end

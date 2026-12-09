@@ -26,16 +26,27 @@ defmodule BurpeeTrainer.HomeTest do
     assert Home.state(facts) == :library
   end
 
-  test "Home shows the first planned item from today on, with its workout" do
+  test "Home shows the week's first planned item, with its workout" do
     scope = scope_fixture()
     plan = plan_fixture(scope.user)
-    _missed = queue(scope, plan, ~D[2025-09-02])
     _later = queue(scope, plan, ~D[2025-09-05])
     today = queue(scope, plan, @today)
 
     assert {:ok, facts} = Home.facts(scope, @now)
     assert {:planned, %{item: ^today, workout: %{id: plan_id}}} = Home.state(facts)
     assert plan_id == plan.id
+  end
+
+  test "a workout not done on its day stays next for the rest of its week" do
+    scope = scope_fixture()
+    plan = plan_fixture(scope.user)
+    _last_week = queue(scope, plan, ~D[2025-08-31])
+    missed = queue(scope, plan, ~D[2025-09-02])
+    _today = queue(scope, plan, @today)
+
+    assert {:ok, facts} = Home.facts(scope, @now)
+    assert {:planned, %{item: ^missed}} = Home.state(facts)
+    assert facts.week_left == 2
   end
 
   test "another user's queue is never Home's" do

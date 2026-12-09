@@ -11,8 +11,10 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
                 "Give the next session to the burpee type with less time so far this week; " <>
                 "that is a preference, not a quota. On Saturday or Sunday with 40 minutes or " <>
                 "more still left, catch up: share what is left in 20-minute blocks over the " <>
-                "weekend days remaining, the larger share first. A missed day's item stays " <>
-                "planned and hidden: skip it (skip_queue_item) and queue what fits now."
+                "weekend days remaining, the larger share first. A workout not done on its " <>
+                "day stays next on Home until its week ends. On Saturday or Sunday with more " <>
+                "workouts planned than days left, Home asks them to reschedule with you: skip " <>
+                "what no longer fits (skip_queue_item) and queue what does."
 
   @progression "Progression, from their last two comparable sessions of the type in the " <>
                  "last eight weeks, as reps per 20 minutes. None: find a steady starting " <>

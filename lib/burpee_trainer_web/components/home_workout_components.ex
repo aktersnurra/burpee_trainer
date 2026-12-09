@@ -69,6 +69,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
   attr(:home_next, :any, required: true, doc: "the `Home.Next` shown")
+  attr(:catch_up, :any, required: true, doc: "`Home.State.catch_up/1`")
   attr(:today, Date, required: true)
 
   # The next workout in the queue. Swipe right to pick another (the drawer's button does the same).
@@ -79,6 +80,26 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
     <section id="home-ready-recommendation" data-expanded={to_string(@expanded?)}>
       <div id="home-workout-area">
         <div id="home-workout-hero" class="home-queued">
+          <%!-- More workouts than weekend days: a way to Claude, and play still starts this one. --%>
+          <p :if={@catch_up} id="home-catch-up" class="home-catch-up">
+            {catch_up_label(@catch_up)}
+            <a
+              id="home-reschedule"
+              href={reschedule_url(@catch_up)}
+              target="_blank"
+              rel="noopener"
+              class="home-text-action home-word-action"
+              aria-label="Reschedule with Claude: opens Claude with the week named"
+            >
+              <img
+                src={~p"/images/agents/claude.png"}
+                alt=""
+                width="20"
+                height="20"
+                class="home-agent-icon home-agent-icon-small"
+              /> Reschedule
+            </a>
+          </p>
           <%!-- The day is always named, so tomorrow's workout cannot pass for today's. --%>
           <p id="home-next-day" class="home-next-day">
             {day_name(@home_next.item.scheduled_on, @today)}
@@ -705,11 +726,28 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
       })
   end
 
-  @doc "A queued day as Home says it: Tomorrow, or the weekday and date."
+  defp catch_up_label(%{workouts: workouts, days: 1}), do: "#{workouts} workouts left, 1 day"
+
+  defp catch_up_label(%{workouts: workouts, days: days}),
+    do: "#{workouts} workouts left, #{days} days"
+
+  defp reschedule_url(%{workouts: workouts, days: days}) do
+    left = if days == 1, do: "today is the last day", else: "#{days} days are left"
+
+    "https://claude.ai/new?" <>
+      URI.encode_query(%{
+        "q" =>
+          "I have #{workouts} burpee workouts still queued this week in the burpee trainer " <>
+            "and #{left}. Reschedule what is left."
+      })
+  end
+
+  @doc "A queued day as Home says it: Today, Tomorrow, the weekday and date, or the day it was left from."
   def day_name(date, today) do
     case Date.diff(date, today) do
       0 -> "Today"
       1 -> "Tomorrow"
+      diff when diff < 0 -> Calendar.strftime(date, "From %A")
       _ -> Calendar.strftime(date, "%a %-d %b")
     end
   end

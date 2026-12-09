@@ -32,6 +32,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
   @type facts :: %{
           item: Item.t(),
           today: Date.t(),
+          week_start: Date.t(),
           url: String.t(),
           name: String.t(),
           definition: map(),
@@ -56,6 +57,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
        build(%{
          item: item,
          today: context.date,
+         week_start: context.week_start,
          url: "#{base_url}/w/#{item.id}",
          name: plan.name,
          definition: plan.definition_json,
@@ -89,6 +91,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
         "id" => item.id,
         "date" => Date.to_iso8601(item.scheduled_on),
         "today" => Date.to_iso8601(facts.today),
+        "week_start" => Date.to_iso8601(facts.week_start),
         "status" => status(item.status),
         "done_reps" => facts.done_reps,
         "url" => facts.url

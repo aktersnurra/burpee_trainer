@@ -1,6 +1,7 @@
 defmodule BurpeeTrainerWeb.QueueLinkController do
   @moduledoc """
-  Links the agent sends: `/w/today` and `/w/<queue id>` open the runner on that workout. A
+  Links the agent sends: `/w/today` (the workout Home shows, unless it is a later day's) and
+  `/w/<queue id>` open the runner on that workout. A
   session already in progress is resumed instead; anything that cannot start opens Home.
   The runner opened this way waits for a tap on play (`?wait=1`).
   A link that says how to start (`?camera=1&warmup=0`, as the workout card writes it) sets
@@ -17,7 +18,7 @@ defmodule BurpeeTrainerWeb.QueueLinkController do
 
     with {:ok, facts} <- Home.facts(scope, DateTime.utc_now(:second)),
          {:planned, %{item: %{scheduled_on: date, id: id}}} <- Home.state(facts),
-         true <- date == facts.slot.slot_date do
+         true <- Date.compare(date, facts.slot.slot_date) != :gt do
       start(conn, scope, id)
     else
       {:resume, session} -> open(conn, session)

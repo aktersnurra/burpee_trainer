@@ -47,7 +47,7 @@ defmodule BurpeeTrainerWeb.HomeCoach do
     week_end = Date.add(slot.week_start, 6)
 
     planned =
-      for %{item: item, workout: workout} <- Home.planned(scope, slot.slot_date),
+      for %{item: item, workout: workout} <- Home.planned(scope, slot.week_start),
           Date.compare(item.scheduled_on, week_end) != :gt do
         %{
           status: :planned,

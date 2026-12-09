@@ -17,8 +17,9 @@ defmodule BurpeeTrainer.Mcp.Tools.GetQueue do
         "each with its id, date, workout, who queued it (source coach or manual, and the " <>
         "agent), the reason and your review of it, and its status: planned, done (with session_id), undone (the " <>
         "athlete picked another workout in its place) or skipped. " <>
-        "Home shows the first planned item dated today or later; a planned item from a past " <>
-        "day is yours to skip (skip_queue_item). When you mention a queued workout, link " <>
+        "Home shows the first planned item of this week, a missed day's included, so a " <>
+        "workout stays next until it is done, you skip it (skip_queue_item) or the week " <>
+        "ends. When you mention a queued workout, link " <>
         "to it as /w/<id> on the app's host, or /w/today for today's."
 
   def schema,

@@ -224,7 +224,8 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
   function minutes(seconds) { return Math.round(seconds / 6) / 10 + " min"; }
   function signed(n) { return (n > 0 ? "+" : "−") + Math.abs(n); }
 
-  function isLive(item) { return item.status === "planned" && dayNumber(item.date) >= dayNumber(item.today); }
+  // A workout not done on its day stays the plan until its week ends, as on Home.
+  function isLive(item) { return item.status === "planned" && dayNumber(item.date) >= dayNumber(item.week_start || item.today); }
 
   function statusLine(item) {
     if (item.status === "done")

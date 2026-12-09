@@ -199,6 +199,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
                 alternatives_filtered_out?={@alternatives_filtered_out?}
                 alternatives={@streams.alternatives}
                 home_next={@home_next}
+                catch_up={BurpeeTrainer.Home.State.catch_up(@home_facts)}
                 today={@slot.slot_date}
               />
             <% :library -> %>

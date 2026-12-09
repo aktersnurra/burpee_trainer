@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09 — A missed workout stays next
+
+- **Nothing drops off**: a workout you did not do on its day stays next on Home ("From Monday") until you do it, Claude skips it, or the week ends. Before, it vanished from Home the next morning. `/w/today`, the workout card's play button, the week card and Progress follow the same rule.
+- **Weekend check**: on the last two days of the week, with more workouts still planned than days left, Home adds one line ("3 workouts left, 2 days") and a link that opens Claude to reschedule. Play still starts the workout shown.
+- **Claude's instructions** say the same, so it no longer treats a missed day's workout as hidden.
+- **Not checked yet**: the weekend line was drawn in a browser from the same markup, not on a real Saturday.
+
 ## 2026-12-09 — Camera and warm-up on the workout card
 
 - **Start choices on the card**: beside play, the card has the camera and the warm-up as two icon toggles (solid when on, struck through when off). Play starts the workout that way and sets Home's toggles on that device to match.

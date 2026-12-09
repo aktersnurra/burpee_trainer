@@ -29,7 +29,9 @@ changes the workout through the queue tools and shows a new card. A long session
 sets into runs ("7–16"); a tap opens a run.
 
 A card that is no longer the plan has no play button and no suggestions: done ("Done, 43
-reps" and the path), a missed day ("Not done"), replaced or skipped ("No longer planned").
+reps" and the path), left undone in an earlier week ("Not done"), replaced or skipped ("No
+longer planned"). A workout not done on its day keeps its play button until its week ends, as
+on Home.
 A past day shows its date. A card for a day other than today names the day.
 With no goal there is no dotted line; with no history there is no graph.
 

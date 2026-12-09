@@ -35,7 +35,7 @@ defmodule BurpeeTrainer.Mcp.WeekCard do
   def payload(%Scope{user: user} = scope, %DateTime{} = now, base_url) do
     with {:ok, slot} <- Policy.required_slot(scope, now),
          {:ok, weeks} <- History.weeks(Workouts.list_sessions(scope), user, now, "all") do
-      planned = Home.planned(scope, slot.slot_date)
+      planned = Home.planned(scope, slot.week_start)
 
       {:ok,
        build(%{
@@ -53,7 +53,7 @@ defmodule BurpeeTrainer.Mcp.WeekCard do
     end
   end
 
-  @doc "The payload from loaded facts. `planned` are the queue's items from today on, in its order."
+  @doc "The payload from loaded facts. `planned` are the queue's planned items from the week's first day on, in its order."
   @spec build(facts()) :: map()
   def build(facts) do
     week_end = Date.add(facts.week_start, 6)

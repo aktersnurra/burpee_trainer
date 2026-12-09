@@ -1017,6 +1017,7 @@ html[data-vt="back"]::view-transition-new(root) { animation-name: vt-in-left; }
    then Swap and the coach; Start docked at the bottom of the screen in every state. */
 #home-ready-recommendation:has(.home-queued) { max-width: 354px; margin-top: clamp(48px, 9svh, 96px); }
 .home-queued { padding-bottom: 148px; text-align: center; }
+.home-catch-up { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-bottom: 12px; color: var(--ink); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .home-next-day { margin-bottom: 8px; color: var(--muted); font-size: var(--text-body); text-align: center; }
 .home-queued .home-workout-name { font: 600 var(--text-title)/1.2 var(--font-sans); letter-spacing: -.9px; }
 .home-queued .home-workout-totals { margin-top: 12px; color: var(--muted); font-size: var(--text-body); font-variant-numeric: tabular-nums; }

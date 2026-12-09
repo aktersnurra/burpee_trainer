@@ -49,6 +49,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutCardTest do
         status: :planned
       },
       today: @day,
+      week_start: Date.beginning_of_week(@day),
       url: "https://app.test/w/7",
       name: "Starter Six-Count",
       definition: definition(set_reps),

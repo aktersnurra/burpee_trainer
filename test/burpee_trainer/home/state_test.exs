@@ -13,6 +13,7 @@ defmodule BurpeeTrainer.Home.StateTest do
         ) do
       %Facts{
         slot: %{home_state: home_state},
+        week_left: 0,
         started_session: started_id && %{id: started_id},
         next: next_id && %Next{item: %{id: next_id}, workout: %{id: next_id}},
         results: %{today: [%{id: result_id}], week: []}
@@ -39,6 +40,32 @@ defmodule BurpeeTrainer.Home.StateTest do
       end
 
       assert State.primary_action(state) in [:resume, :start, :choose, :insights]
+    end
+  end
+
+  property "the weekend asks to reschedule only when more workouts are left than days" do
+    check all(day <- integer(0..6), left <- integer(0..6)) do
+      week_start = ~D[2025-09-01]
+
+      facts = %Facts{
+        slot: %{
+          home_state: :workout_needed,
+          week_start: week_start,
+          slot_date: Date.add(week_start, day)
+        },
+        started_session: nil,
+        next: nil,
+        week_left: left,
+        results: %{today: [], week: []}
+      }
+
+      days = 7 - day
+
+      if days <= 2 and left > days do
+        assert State.catch_up(facts) == %{workouts: left, days: days}
+      else
+        assert State.catch_up(facts) == nil
+      end
     end
   end
 end
