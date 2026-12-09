@@ -410,20 +410,28 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   # Nothing is planned: Home is the library.
   def choose(assigns) do
     ~H"""
-    <section id="home-ready-recommendation" data-expanded="true">
-      <h1 class="home-empty-heading">Nothing planned for today.</h1>
-      <p id="home-empty-hint" class="home-empty-hint">
-        Pick a workout, or
+    <section id="home-ready-recommendation" class="home-choose" data-expanded="true">
+      <%!-- The same head as a planned or a trained day: the day, one heading, the way to Claude. --%>
+      <header class="home-choose-head">
+        <p class="home-next-day">Today</p>
+        <h1 class="home-state-heading">Nothing planned</h1>
         <a
           id="home-ask-plan"
           href={"https://claude.ai/new?" <> URI.encode_query(%{"q" => "Plan my burpee workout for today in the burpee trainer."})}
           target="_blank"
           rel="noopener"
-          class="home-inline-link"
+          class="home-ask-agent"
         >
-          ask Claude <.icon name="hero-arrow-up-right" class="size-4" />
+          <img
+            src={~p"/images/agents/claude.png"}
+            alt=""
+            width="24"
+            height="24"
+            class="home-agent-icon"
+          /> Ask Claude to plan it <.icon name="hero-arrow-up-right" class="size-4" />
         </a>
-      </p>
+        <p id="home-empty-hint" class="home-empty-hint">Or pick one</p>
+      </header>
       <p :if={@local_error} id="home-initialization-error" role="status">
         {@local_error}
       </p>

@@ -116,6 +116,13 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
       case "ui/notifications/host-context-changed":
         applyContext(params); render();
         break;
+      // Claude changes what this card shows (a view's own tools: the specification's draft).
+      case "tools/list":
+        if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: { tools: [UPDATE] } });
+        break;
+      case "tools/call":
+        if (message.id !== undefined) update(params).then(function (result) { post({ jsonrpc: "2.0", id: message.id, result: result }); });
+        break;
       case "ui/resource-teardown":
       case "ping":
         if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: {} });
@@ -162,6 +169,43 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
       else if (!state.data) { state.failed = true; render(); }
     }, function () {
       if (!state.data) { state.failed = true; render(); }
+    });
+  }
+
+  // The card's own tool. Claude gives what it would give show_workout and the server checks
+  // it the same way; this card then shows that workout in place of the one it had.
+  var UPDATE = {
+    name: "update_card",
+    title: "Update the workout card",
+    description: "After you change the workout this card shows, call this instead of show_workout: the card redraws in place as the queue item you give, with your new why and suggestions.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "integer", minimum: 1, description: "The queue item to show now." },
+        why: { type: "string" },
+        suggestions: { type: "array", maxItems: 2, items: { type: "string" } },
+        sets: { type: "array", items: { type: "object" } }
+      },
+      required: ["id", "why"]
+    }
+  };
+
+  function said(text, isError) { return { content: [{ type: "text", text: text }], isError: !!isError }; }
+
+  function update(params) {
+    if (params.name !== UPDATE.name) return Promise.resolve(said("This card has no tool named " + params.name + ".", true));
+    return request("tools/call", { name: "show_workout", arguments: params.arguments || {} }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) {
+        var why = result && result.content && result.content[0] && result.content[0].text;
+        return said(why || "The card could not read that workout; it shows what it showed.", true);
+      }
+      var data = result.structuredContent;
+      state.picked = null; state.opened = {}; state.sent = null;
+      show(data);
+      announce("The card now shows " + data.workout.name + ".");
+      return said("The card now shows queue item " + data.item.id + " (" + data.workout.name + ").");
+    }, function () {
+      return said("The card could not reach the app; it shows what it showed.", true);
     });
   }
 
@@ -515,7 +559,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
 
   request("ui/initialize", {
     appInfo: { name: "burpee-workout-card", version: "1.0.0" },
-    appCapabilities: {},
+    appCapabilities: { tools: {} },
     protocolVersion: "2026-01-26"
   }).then(function (result) {
     applyContext(result && result.hostContext);

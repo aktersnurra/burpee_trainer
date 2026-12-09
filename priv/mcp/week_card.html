@@ -81,6 +81,13 @@ svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
       case "ui/notifications/host-context-changed":
         applyContext(params); draw();
         break;
+      // Claude asks this card to read the week again (a view's own tools: the specification's draft).
+      case "tools/list":
+        if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: { tools: [REFRESH] } });
+        break;
+      case "tools/call":
+        if (message.id !== undefined) reread(params).then(function (result) { post({ jsonrpc: "2.0", id: message.id, result: result }); });
+        break;
       case "ui/resource-teardown":
       case "ping":
         if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: {} });
@@ -112,6 +119,26 @@ svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
     state.data = data;
     state.failed = false;
     draw();
+  }
+
+  var REFRESH = {
+    name: "refresh_week_card",
+    title: "Update the week card",
+    description: "After you queue, skip or change a workout while this card is open, call this: the card reads the week again and redraws in place.",
+    inputSchema: { type: "object", properties: {} }
+  };
+
+  function said(text, isError) { return { content: [{ type: "text", text: text }], isError: !!isError }; }
+
+  function reread(params) {
+    if (params.name !== REFRESH.name) return Promise.resolve(said("This card has no tool named " + params.name + ".", true));
+    return request("tools/call", { name: "show_week", arguments: {} }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) return said("The card could not read the week; it shows what it showed.", true);
+      show(result.structuredContent);
+      return said("The card shows the week as it stands now.");
+    }, function () {
+      return said("The card could not reach the app; it shows what it showed.", true);
+    });
   }
 
   // An old card in the chat is drawn from the result it was made with: read the week as it stands.
@@ -279,7 +306,7 @@ svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
 
   request("ui/initialize", {
     appInfo: { name: "burpee-week-card", version: "1.0.0" },
-    appCapabilities: {},
+    appCapabilities: { tools: {} },
     protocolVersion: "2026-01-26"
   }).then(function (result) {
     applyContext(result && result.hostContext);

@@ -1058,6 +1058,7 @@ a.home-text-action:focus-visible { outline: 2px solid var(--focus); outline-offs
 .home-agent-icon { width: 24px; height: 24px; border-radius: 6px; }
 .home-done-next { margin-top: 36px; font-size: var(--text-body); line-height: 1.5; }
 .home-done-next-label { display: block; color: var(--muted); font-size: var(--text-small); }
-.home-empty-heading { font: 400 var(--text-body)/1.5 var(--font-sans); }
-.home-empty-hint { margin: 0 0 28px; color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
+#home-ready-recommendation.home-choose { max-width: 640px; }
+.home-choose-head { margin-top: clamp(48px, 9svh, 96px); text-align: center; }
+.home-empty-hint { margin: 28px 0 8px; color: var(--muted); font-size: var(--text-small); line-height: 1.5; }
 .home-inline-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; border-radius: 4px; }

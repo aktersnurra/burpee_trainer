@@ -35,6 +35,16 @@ on Home.
 A past day shows its date. A card for a day other than today names the day.
 With no goal there is no dotted line; with no history there is no graph.
 
+## Changing a card in place
+
+Each card registers one tool of its own with the host (a view's `tools/list` and `tools/call`,
+from the specification's draft; the stable 2026-01-26 text has only the view calling the
+server). The workout card's `update_card` takes what `show_workout` takes; the card calls
+`show_workout` itself, so the server checks it the same way, and then shows that item in place
+of the one it had, with the new sentence and suggestions. The week card's `refresh_week_card`
+takes nothing and reads the week again. A host without this never asks for the tools, and
+Claude shows a new card as before. Not yet seen working in Claude.
+
 ## Rules
 
 - The card draws and decides nothing. Every number comes from the app's facts; every sentence

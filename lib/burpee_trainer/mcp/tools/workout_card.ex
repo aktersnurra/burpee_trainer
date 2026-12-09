@@ -21,7 +21,9 @@ defmodule BurpeeTrainer.Mcp.Tools.ShowWorkout do
         "and up to two suggestions: changes you expect them to want, from their past " <>
         "sessions, each a few words they could say to you (\"Hold at 40\", \"More rest " <>
         "before set 7\"). A tap sends the suggestion to you as their message; change the " <>
-        "workout with queue_workout and skip_queue_item, then show the new item. For the " <>
+        "workout with queue_workout and skip_queue_item, then show the new item: with " <>
+        "the open card's own update_card when you are offered it, so the card they are " <>
+        "looking at changes, and with show_workout otherwise. For the " <>
         "sets worth a second look, give sets: the set's number, why, and up to two " <>
         "suggestions that name the set (\"Set 4: back to 5\"). The card starts with the " <>
         "camera and the warm-up as the athlete last had them; give camera or warmup only " <>
