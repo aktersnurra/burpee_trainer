@@ -272,13 +272,18 @@ const SessionHook = {
         : Promise.resolve(null);
     this.started = Promise.all([cameraCheck, this.draftRestore]).then(
       ([available]) => {
-        if (this.lifecycleActive(bootGeneration)) {
+        if (!this.lifecycleActive(bootGeneration)) return;
+        const start = () =>
           this.dispatchFlow({
             type: "START",
             cameraAvailable: available,
             ...this.warmupStart(),
           });
-        }
+        // Opened from a link, the workout waits for a tap on the ring.
+        if (this.el.dataset.waitForStart === "true" && this.flow.mode === "starting") {
+          this.startOnTap = start;
+          this.dispatchFlow({ type: "AWAIT_START" });
+        } else start();
       },
     );
 
@@ -303,6 +308,7 @@ const SessionHook = {
           ...this.warmupStart(),
         });
       }
+      if (ringContainer && this.startOnTap) return this.startNow();
       if (ringContainer && !armed && this.canTogglePause()) this.togglePause();
       if (tag !== undefined && !armed && this.flow.completion) {
         const tags = this.flow.completion.tags || [];
@@ -410,6 +416,10 @@ const SessionHook = {
     this.onRootKeydown = (e) => {
       if (e.key === "Escape") this.renderer.armPauseChoice(null);
       const ringContainer = e.target.closest("#ring-container");
+      if (ringContainer && isPauseToggleKey(e) && this.startOnTap) {
+        e.preventDefault();
+        return this.startNow();
+      }
       if (!ringContainer || !isPauseToggleKey(e) || !this.canTogglePause())
         return;
 
@@ -715,6 +725,13 @@ const SessionHook = {
       field_errors: reply.field_errors || {},
       global_errors: globalErrors,
     });
+  },
+
+  // The tap a workout opened from a link was waiting for.
+  startNow() {
+    const start = this.startOnTap;
+    this.startOnTap = null;
+    start();
   },
 
   restoreCompletionDraft(draft) {

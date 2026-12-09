@@ -206,7 +206,11 @@ export class SessionRenderer {
 	}
 
 	renderFlowState(state) {
+		const waiting = state.mode === "starting" && state.awaitingStart === true;
+		this.setSurfaceData("waiting", waiting);
+		if (waiting) this.node("#ring-container")?.setAttribute("aria-label", "Start workout");
 		const visibleId = {
+			starting: waiting ? "session-runner-client" : undefined,
 			camera_starting: "session-camera-setup",
 			camera_error: "session-camera-setup",
 			camera_setup: "session-camera-setup",

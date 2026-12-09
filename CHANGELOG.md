@@ -8,6 +8,7 @@
 - **Links**: `/w/<queue id>?camera=1&warmup=0` starts that way.
 - **Database**: `users.start_camera`, `users.start_warmup`.
 - **The week as a card**: asked how the week is going, Claude shows a card (`show_week`): minutes done of the target, a bar for each session done and each workout queued for the rest of the week, the streak, and the next queued workout's path toward its goal.
+- **Play from a link waits**: a workout opened from the card's play button, or any `/w/` link, opens the runner on the workout's name and a play mark and starts on a tap, not into the count-in while the page opens. Play on Home starts at once, as before.
 - **Home**: "Change with Claude" is now Claude's icon and "Change". On a wide screen (1024px and up) play and its two toggles sit under the workout, not at the foot of the page; phones and tablets keep them docked.
 - **Not checked yet**: run only against a stand-in host, not in Claude.
 

@@ -137,13 +137,20 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     assert redirected_to(get(conn, ~p"/w/today")) == ~p"/"
 
     queue_over_mcp(scope, plan, today, "Today's.")
-    to = redirected_to(get(conn, ~p"/w/today"))
+    opened = redirected_to(get(conn, ~p"/w/today"))
     session = Workouts.current_started_session(scope)
-    assert to == ~p"/session/#{session.id}"
+    to = ~p"/session/#{session.id}"
+
+    # Opened from a link the runner waits for a tap: nobody pressed play on this page yet.
+    assert opened == to <> "?wait=1"
+    {:ok, _runner, html} = live(conn, opened)
+    assert html =~ ~s(data-wait-for-start="true")
+    {:ok, _runner, html} = live(conn, to)
+    assert html =~ ~s(data-wait-for-start="false")
 
     # A session in progress is resumed, not replaced, whichever link is opened.
-    assert redirected_to(get(conn, ~p"/w/#{tomorrow.id}")) == to
-    assert redirected_to(get(conn, ~p"/w/today")) == to
+    assert redirected_to(get(conn, ~p"/w/#{tomorrow.id}")) == opened
+    assert redirected_to(get(conn, ~p"/w/today")) == opened
     assert BurpeeTrainer.Repo.aggregate(BurpeeTrainer.Workouts.WorkoutSession, :count) == 1
   end
 

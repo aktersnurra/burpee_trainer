@@ -354,7 +354,11 @@ body {
 
 /* The title block shows for the count-in and pause, never over a set or a rest. */
 #session-runner-client #session-title-block { display: none; }
-#session-runner-client:is(.is-count-in, .is-paused) #session-title-block { display: block; }
+#session-runner-client:is(.is-count-in, .is-paused, [data-waiting]) #session-title-block { display: block; }
+/* Waiting for the tap that starts it: the title and a play mark, nothing counting yet. */
+#start-icon { display: none; width: auto; height: 100px; color: var(--session-ink); }
+#session-runner-client[data-waiting] #start-icon { display: block; }
+#session-runner-client[data-waiting] :is(#count, #count-on-fill, #session-line, .session-foot) { visibility: hidden; }
 
 /* Pause: the title block, the pause mark, two chips under it. */
 #pause-icon {

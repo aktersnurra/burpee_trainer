@@ -185,6 +185,11 @@ export function flowTransition(state, event) {
 				workoutTimeline: event.workoutTimeline || [],
 			});
 
+		// Opened from a link: the runner shows the workout and waits for the tap that sends START.
+		case "AWAIT_START":
+			if (state.mode !== "starting") return unchanged(state);
+			return moved(state, { awaitingStart: true }, [{ type: "renderFlow" }]);
+
 		case "START":
 			if (state.mode !== "starting") return unchanged(state);
 			// A camera chosen on this device but not found now is skipped, not an error.

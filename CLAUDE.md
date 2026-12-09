@@ -41,7 +41,7 @@
 | `BurpeeTrainerWeb.HomeDayBoundary` | Local-day boundary scheduling |
 | `BurpeeTrainerWeb.HomeArrival` | Home arriving from a save (`/?saved=<id>`): where the week bar stood before the session, whose ✓ pops in, and the week whose flame pops on Progress when the save met the target; only the owner's own session from this week |
 | `BurpeeTrainerWeb.Components.*` | Shared layout, Home, History, Coach, workout, and session components |
-| `BurpeeTrainerWeb.Router` / `BurpeeTrainerWeb.QueueLinkController` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes; `/w/today` and `/w/<queue id>` open the runner on a queued workout (`?camera=1&warmup=0` starts it that way) |
+| `BurpeeTrainerWeb.Router` / `BurpeeTrainerWeb.QueueLinkController` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes; `/w/today` and `/w/<queue id>` open the runner on a queued workout (`?camera=1&warmup=0` starts it that way; the runner then waits for a tap on play) |
 
 ## Data and authentication boundaries
 

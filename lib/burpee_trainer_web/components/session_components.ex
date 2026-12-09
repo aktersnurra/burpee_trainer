@@ -151,6 +151,10 @@ defmodule BurpeeTrainerWeb.SessionComponents do
           <span id="count" class="session-number qs-tabular" aria-hidden="true">—</span>
           <span id="count-on-fill" class="session-number qs-tabular" aria-hidden="true">—</span>
           <span id="session-ring" aria-hidden="true"></span>
+          <%!-- Opened from a link, the workout waits for this tap (`data-waiting`). --%>
+          <svg id="start-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M6 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 6 4.5z" />
+          </svg>
           <svg id="pause-icon" viewBox="0 0 48 100" fill="currentColor" aria-hidden="true">
             <rect x="4" y="0" width="14" height="100" rx="7" />
             <rect x="30" y="0" width="14" height="100" rx="7" />

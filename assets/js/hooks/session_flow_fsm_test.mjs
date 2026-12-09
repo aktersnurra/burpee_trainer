@@ -597,3 +597,16 @@ test("a save settles only while it is in flight", () => {
 	const failed = step(saving, { type: "SAVE_FAILED" }).state;
 	assert.equal(failed.saveStatus, "failed");
 });
+
+test("a session opened from a link waits for a tap before it starts", () => {
+	const ready = readyState({ camera: false, warmup: false });
+	const waiting = step(ready, { type: "AWAIT_START" });
+	assert.equal(waiting.state.mode, "starting");
+	assert.equal(waiting.state.awaitingStart, true);
+	assert.deepEqual(waiting.commands, [{ type: "renderFlow" }]);
+
+	// The tap starts it as any start does; once running there is nothing to wait for.
+	const started = step(waiting.state, { type: "START", ...warmup });
+	assert.equal(started.state.mode, "workout_running");
+	assert.equal(step(started.state, { type: "AWAIT_START" }).state, started.state);
+});

@@ -27,8 +27,10 @@ defmodule BurpeeTrainerWeb.SessionLive do
   }
 
   @impl true
-  def mount(%{"session_id" => session_id}, _session, socket) do
+  def mount(%{"session_id" => session_id} = params, _session, socket) do
     scope = socket.assigns.current_scope
+    # Opened from a link (`QueueLinkController`), the runner waits for a tap before it starts.
+    socket = assign(socket, :wait_for_start?, params["wait"] == "1")
 
     with {:ok, id} <- Params.positive_id(session_id),
          {:ok, %WorkoutSession{source_kind: :plan} = workout_session} <-
@@ -170,6 +172,7 @@ defmodule BurpeeTrainerWeb.SessionLive do
         phx-hook="SessionHook"
         phx-update="ignore"
         data-session-program={Jason.encode!(@serialized_program)}
+        data-wait-for-start={to_string(@wait_for_start?)}
         data-session-id={@workout_session.id}
         data-source-kind={@workout_session.source_kind}
         data-content-hash={@workout_session.content_hash}

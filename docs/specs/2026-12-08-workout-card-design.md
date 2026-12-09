@@ -85,6 +85,10 @@ What the card tells the host:
 | taps a suggestion | sends its text as the owner's message (`ui/message`) |
 | taps a set | tells the model which set is selected (`ui/update-model-context`) |
 
+The runner a link opens (`/session/<id>?wait=1`) shows the workout's name and a play mark and
+starts on a tap: nobody has pressed play on that page yet, and the count-in would otherwise
+run while it opens. A video already waits for a tap.
+
 A link that carries both choices sets the device's two start cookies, which the runner reads,
 and the account's memory, then starts as any link does. The card cannot read the device's
 cookies (it runs on the host's origin), which is why the account remembers.
