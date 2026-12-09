@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>This week</title>
 <style>
-:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#3f73b8}
-:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#a9cdf5}
+:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#86aee0;--seal-line:#5f8fcf}
+:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#bad7ff;--seal-line:#bad7ff}
 :root{--bg:var(--color-background-primary,var(--f-bg));--text:var(--color-text-primary,var(--f-text));--muted:var(--color-text-secondary,var(--f-muted));--fill:var(--color-background-secondary,var(--f-fill));--line:var(--color-border-secondary,var(--f-line));--inv:var(--color-background-inverse,var(--f-inv));--invt:var(--color-text-inverse,var(--f-invt));--ring:var(--color-ring-primary,var(--f-ring))}
 html,body{margin:0;background:transparent}
 body{color:var(--text);font-family:var(--font-sans,system-ui,sans-serif);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
@@ -15,18 +15,27 @@ button,a{font:inherit;cursor:pointer;border:0;padding:0;background:transparent;c
 button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
 button:active,a:active{transform:scale(.97);transition-duration:60ms}
 button:disabled{cursor:default;opacity:.5;transform:none}
-.card{display:flex;flex-direction:column;align-items:flex-start;font-variant-numeric:tabular-nums;padding:2px 10px 4px;overflow:hidden;max-width:480px;box-sizing:border-box}
+.card{font-variant-numeric:tabular-nums;padding:2px 10px 8px;overflow:hidden;max-width:480px;box-sizing:border-box}
 .card.wait{min-height:200px}
 .small{font-size:14px;line-height:1.4}
 .mute{color:var(--muted)}
-h2{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.02em}
-svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
-.segs{display:flex;gap:6px;width:100%;margin-top:18px}
-.segcol{display:flex;flex-direction:column;align-items:flex-start;flex-basis:0;min-width:0}
-.segcol span{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.seg{display:block;width:100%;height:10px;border-radius:5px;margin-bottom:8px;box-sizing:border-box;border:1.5px solid var(--c)}
-.seg.done{background:var(--c)}
+.lab{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.trk{height:2px;margin-top:8px;background:var(--line)}
+.trk i{display:block;height:100%;background:var(--text)}
+.days{display:grid;grid-template-columns:repeat(7,1fr);margin-top:18px;text-align:center}
+.days span{display:flex;flex-direction:column;align-items:center;gap:8px}
+.days .now{color:var(--text);font-weight:600}
+.days i{display:block;width:10px;height:10px;border-radius:5px;box-sizing:border-box}
+.days i.done{background:var(--c)}
+.days i.plan{box-shadow:inset 0 0 0 1.5px var(--l)}
+.days i.free{width:4px;height:4px;margin:3px;background:var(--line)}
+.hero{margin-top:36px;text-align:center}
+h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.9px;text-wrap:balance}
+.meta{margin-top:8px}
+.go{display:inline-flex;align-items:center;justify-content:center;min-width:112px;height:48px;margin-top:24px;border-radius:999px;background:var(--inv);color:var(--invt)}
+.go:focus-visible{border-radius:999px}
 .text{display:inline-flex;align-items:center;height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
+@media (hover:hover){.go:hover{opacity:.86}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
 </head>
@@ -37,7 +46,7 @@ svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
   "use strict";
 
   // The host: JSON-RPC 2.0 over postMessage, as the MCP Apps specification (2026-01-26) has it.
-  // The same plumbing and graph as the workout card (workout_card.html): each page is served whole.
+  // The same plumbing as the workout card (workout_card.html): each page is served whole.
   var host = window.parent;
   var nextId = 1;
   var pending = {};
@@ -185,86 +194,81 @@ svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
   function dayLabel(item) {
     var ahead = dayNumber(item.date) - dayNumber(item.today);
     if (ahead === 0) return "Today";
+    if (ahead < 0) return "From " + NAMES[new Date(item.date + "T00:00:00Z").getUTCDay()];
     var date = weekday(item.date) + " " + shortDate(item.date);
     return ahead === 1 ? "Tomorrow, " + date : date;
   }
-  // Reps per session as a line, today's as a ring, and the dotted plan from the goal's start to its target.
-  function chart(data, width) {
-    var item = data.item, path = data.path, goal = path.goal, done = item.status === "done";
-    if (!path.points.length && !goal) return null;
-    var todayReps = done && item.done_reps !== null ? item.done_reps : data.workout.reps;
-    var points = path.points.map(function (p) { return { day: dayNumber(p.date), reps: p.reps }; });
-    var today = { day: dayNumber(item.date), reps: todayReps };
-    var all = points.concat([today]);
-    if (goal) all = all.concat([{ day: dayNumber(goal.from.date), reps: goal.from.reps }, { day: dayNumber(goal.to.date), reps: goal.to.reps }]);
-    var days = all.map(function (p) { return p.day; }), reps = all.map(function (p) { return p.reps; });
-    var d0 = Math.min.apply(null, days), d1 = Math.max.apply(null, days);
-    var lo = Math.min.apply(null, reps), hi = Math.max(Math.max.apply(null, reps), Math.ceil(lo * 1.25));
-    var left = 6, right = width - 12, top = 28, bottom = 124, height = 168;
-    function x(day) { return d1 === d0 ? right : left + (day - d0) / (d1 - d0) * (right - left); }
-    function y(value) { return hi === lo ? (top + bottom) / 2 : bottom - (value - lo) / (hi - lo) * (bottom - top); }
-    var colour = data.workout.burpee_type === "navy_seal" ? "var(--seal)" : "var(--six)";
-    var label = "Reps per session: " + points.map(function (p) { return p.reps; }).concat([(done ? "done " : "planned ") + todayReps]).join(", ") + ".";
-    if (goal) label += " The dotted line is the plan to " + goal.to.reps + " by " + shortDate(goal.to.date) + ".";
-    var svg = s("svg", { class: "path", width: width, height: height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": label });
-    var tx = x(today.day), ty = y(today.reps);
-
-    if (goal) {
-      var gx0 = x(dayNumber(goal.from.date)), gy0 = y(goal.from.reps), gx1 = x(dayNumber(goal.to.date)), gy1 = y(goal.to.reps);
-      svg.appendChild(s("line", { x1: gx0, y1: gy0, x2: gx1, y2: gy1, stroke: "var(--muted)", "stroke-width": 1.5, "stroke-dasharray": "1 6", "stroke-linecap": "round" }));
-      svg.appendChild(s("circle", { cx: gx1, cy: gy1, r: 3.5, fill: "var(--muted)" }));
-      // Beside today's own number the goal's goes under its dot, so the two never touch.
-      svg.appendChild(s("text", { x: Math.min(gx1 + 4, width), y: gx1 - tx < 48 ? gy1 + 22 : gy1 - 12, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, goal.to.reps));
-      var mx = tx + (gx1 - tx) * 0.5, my = gy0 + (gy1 - gy0) * ((mx - gx0) / ((gx1 - gx0) || 1));
-      if (gx1 - tx > 150) svg.appendChild(s("text", { x: mx, y: my + 22, "text-anchor": "middle", "font-size": 14, fill: "var(--muted)" }, "the plan"));
-      if (width - tx > 110) svg.appendChild(s("text", { x: width, y: 164, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, shortDate(goal.to.date)));
-    }
-
-    var line = points.concat([today]).map(function (p) { return x(p.day).toFixed(1) + "," + y(p.reps).toFixed(1); }).join(" ");
-    if (points.length) svg.appendChild(s("polyline", { points: line, fill: "none", stroke: colour, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-    points.forEach(function (p) { svg.appendChild(s("circle", { cx: x(p.day), cy: y(p.reps), r: 3, fill: colour })); });
-    if (points.length) {
-      var first = points[0];
-      svg.appendChild(s("text", { x: x(first.day) - 2, y: Math.min(y(first.reps) + 22, 146), "font-size": 14, fill: "var(--muted)" }, first.reps));
-      if (tx > 110) svg.appendChild(s("text", { x: 0, y: 164, "font-size": 14, fill: "var(--muted)" }, shortDate(path.points[0].date)));
-    }
-    svg.appendChild(s("circle", done ? { cx: tx, cy: ty, r: 5.5, fill: colour } : { cx: tx, cy: ty, r: 5, fill: "var(--bg)", stroke: colour, "stroke-width": 2.5 }));
-    svg.appendChild(s("text", { x: Math.max(14, Math.min(tx, width - 14)), y: ty - 13, "text-anchor": "middle", "font-size": 16, "font-weight": 600, fill: "var(--text)" }, today.reps));
-    var under = dayNumber(item.date) === dayNumber(item.today) ? "Today" : weekday(item.date);
-    svg.appendChild(s("text", { x: Math.max(22, Math.min(tx, width - 22)), y: 164, "text-anchor": "middle", "font-size": 14, fill: "var(--text)" }, under));
-    return svg;
-  }
-
-  var TYPES = { six_count: "Six-count", navy_seal: "Navy seal" };
-  function typeName(type) { return TYPES[type] || "Burpees"; }
+  var LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+  var NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var TYPES = { six_count: "six-count", navy_seal: "Navy SEAL" };
   function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function isoDay(number) { return new Date(number * 86400000).toISOString().slice(0, 10); }
 
-  function summary(data) {
-    var done = data.sessions.filter(function (e) { return e.status === "done"; }).length, all = data.sessions.length;
-    var line = all > done ? done + " of " + count(all, "session", "sessions") + " done" : done ? count(done, "session", "sessions") + " done" : "Nothing done or queued yet";
-    var streak = data.week.streak_weeks;
-    return streak > 1 ? line + ", " + streak + " full weeks in a row" : line;
+  // The week bar from the top of Home: minutes of the target, the dates, the line.
+  function bar(week) {
+    var from = new Date(week.start + "T00:00:00Z"), to = new Date((dayNumber(week.start) + 6) * 86400000);
+    var dates = from.getUTCMonth() === to.getUTCMonth()
+      ? from.getUTCDate() + "–" + to.getUTCDate() + " " + MONTHS[to.getUTCMonth()]
+      : shortDate(week.start) + " – " + to.getUTCDate() + " " + MONTHS[to.getUTCMonth()];
+    var share = week.minutes_target > 0 ? Math.min(100, week.minutes_done / week.minutes_target * 100) : 0;
+    return [
+      h("div", { class: "lab small mute" }, h("span", null, week.minutes_done + " / " + week.minutes_target + " min"), h("span", null, dates)),
+      h("div", { class: "trk", role: "img", "aria-label": week.minutes_done + " of " + week.minutes_target + " minutes done" }, h("i", { style: "width:" + share + "%" }))
+    ];
   }
 
-  // One bar per session, as wide as its minutes: filled when done, an outline when queued.
-  // What is left of the target with nothing queued for it stays empty.
-  function sessions(data) {
-    var week = data.week, entries = data.sessions;
-    var minutes = entries.reduce(function (sum, e) { return sum + e.minutes; }, 0);
-    var row = h("div", { class: "segs", role: "list" });
-    // A bar too short for its day goes unlabelled; its name is still read out.
-    function wide(entry) { return entry.minutes / Math.max(minutes, week.minutes_target, 1) >= 0.1; }
-    entries.forEach(function (entry) {
-      var day = entry.date === week.today ? "Today" : weekday(entry.date);
-      var colour = entry.burpee_type === "navy_seal" ? "var(--seal)" : "var(--six)";
-      row.appendChild(h("div", { class: "segcol", role: "listitem", style: "flex-grow:" + Math.max(entry.minutes, 1) + ";--c:" + colour,
-          "aria-label": day + ", " + typeName(entry.burpee_type) + ", " + count(entry.minutes, "minute", "minutes") + ", " + entry.status },
-        h("i", { class: "seg" + (entry.status === "done" ? " done" : "") }),
-        wide(entry) && h("span", { class: "small" }, day),
-        wide(entry) && entries.length <= 5 && h("span", { class: "small mute" }, typeName(entry.burpee_type))));
-    });
-    if (week.minutes_target > minutes) row.appendChild(h("div", { style: "flex-basis:0;flex-grow:" + (week.minutes_target - minutes), "aria-hidden": "true" }));
+  // Seven days: filled is a session done, a ring is one queued, a speck is a free day.
+  function days(data) {
+    var week = data.week, first = dayNumber(week.start);
+    var row = h("div", { class: "days small mute", role: "list", "aria-label": "The week by day" });
+    for (var i = 0; i < 7; i++) {
+      var iso = isoDay(first + i), on = data.sessions.filter(function (e) { return e.date === iso; });
+      var entry = on.filter(function (e) { return e.status === "done"; })[0] || on[0];
+      var weekdayIndex = new Date(iso + "T00:00:00Z").getUTCDay();
+      var said = NAMES[weekdayIndex] + (iso === week.today ? ", today" : "") + ": " +
+        (entry ? (TYPES[entry.burpee_type] || "burpees") + ", " + count(entry.minutes, "minute", "minutes") + ", " + entry.status : "nothing");
+      var seal = entry && entry.burpee_type === "navy_seal";
+      row.appendChild(h("span", { class: iso === week.today ? "now" : null, role: "listitem", "aria-label": said },
+        LETTERS[weekdayIndex],
+        entry ? h("i", { class: entry.status === "done" ? "done" : "plan", style: "--c:var(--" + (seal ? "seal" : "six") + ");--l:var(--" + (seal ? "seal-line" : "six") + ")" })
+              : h("i", { class: "free" })));
+    }
     return row;
+  }
+
+  var PLAY = "M6 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 6 4.5z";
+
+  // The runner opens as the account last started a workout; the workout card is where that changes.
+  function startUrl(next) {
+    var url = next.item.url, start = next.start;
+    return start ? url + "?camera=" + (start.camera ? 1 : 0) + "&warmup=" + (start.warmup ? 1 : 0) : url;
+  }
+  function start(event) {
+    var url = event.currentTarget.getAttribute("href");
+    event.preventDefault();
+    request("ui/open-link", { url: url }).catch(function () {
+      try { window.open(url, "_blank", "noopener"); } catch (error) { /* the link itself is still there */ }
+    });
+  }
+
+  // What is next, set as Home sets it: the day, the name, minutes and reps, play.
+  function hero(data) {
+    var next = data.next, week = data.week, box = h("div", { class: "hero" });
+    if (next) {
+      var workout = next.workout, icon = s("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" }, s("path", { d: PLAY }));
+      box.appendChild(h("p", { class: "mute" }, dayLabel(next.item)));
+      box.appendChild(h("h2", null, workout.name));
+      box.appendChild(h("p", { class: "meta mute" }, Math.round(workout.duration_sec / 60) + " min · " + count(workout.reps, "rep", "reps")));
+      box.appendChild(h("a", { class: "go", href: startUrl(next), target: "_blank", rel: "noopener", "aria-label": "Start " + workout.name, onclick: start }, icon));
+      return box;
+    }
+    var done = data.sessions.filter(function (e) { return e.status === "done"; }).length;
+    var met = week.minutes_target > 0 && week.minutes_done >= week.minutes_target;
+    box.appendChild(h("p", { class: "mute" }, "This week"));
+    box.appendChild(h("h2", null, met ? "Done" : "Nothing planned"));
+    var meta = [done ? count(done, "session", "sessions") : null, week.streak_weeks > 1 ? week.streak_weeks + " weeks in a row" : null].filter(Boolean).join(" · ");
+    if (meta) box.appendChild(h("p", { class: "meta mute" }, meta));
+    return box;
   }
 
   function draw() {
@@ -279,29 +283,19 @@ svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
       return;
     }
 
-    var week = data.week, next = data.next;
-    var width = Math.max(240, Math.floor(root.clientWidth - 20));
     root.className = "card";
-    root.appendChild(h("p", { class: "small mute" }, "This week"));
-    root.appendChild(h("h2", null, week.minutes_done + " of " + week.minutes_target + " min"));
-    root.appendChild(h("p", { class: "mute", style: "margin-top:2px" }, summary(data)));
-    if (data.sessions.length) root.appendChild(sessions(data));
-    var drawn = next && chart(next, width);
-    if (drawn) {
-      root.appendChild(h("p", { class: "small mute", style: "margin-top:22px" }, typeName(next.workout.burpee_type) + ", reps per session"));
-      root.appendChild(drawn);
-    }
+    bar(data.week).forEach(function (node) { root.appendChild(node); });
+    root.appendChild(days(data));
+    root.appendChild(hero(data));
   }
 
   // Coming back to the chat, the card reads the week again.
   document.addEventListener("visibilitychange", function () { if (!document.hidden && state.data) refresh(); });
   window.addEventListener("focus", function () { if (state.data) refresh(); });
 
-  var lastWidth = 0;
   new ResizeObserver(function () {
     var box = document.documentElement.getBoundingClientRect();
     notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
-    if (state.data && Math.abs(root.clientWidth - lastWidth) > 1) { lastWidth = root.clientWidth; draw(); }
   }).observe(document.documentElement);
 
   request("ui/initialize", {

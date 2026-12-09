@@ -1,9 +1,10 @@
 defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   use BurpeeTrainerWeb, :html
+  alias BurpeeTrainer.Coach.Provider
 
   defp open_chooser do
     JS.set_attribute({"inert", ""},
-      to: "#home-summary, .home-workout-actions, #home-expansion-content"
+      to: "#home-summary, .home-workout-actions, #home-expansion-content, .home-choose-head"
     )
     |> JS.remove_attribute("hidden", to: "#home-alternatives-panel")
     |> JS.focus(to: "#home-chooser-close")
@@ -13,9 +14,9 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   defp close_chooser do
     JS.set_attribute({"hidden", ""}, to: "#home-alternatives-panel")
     |> JS.remove_attribute("inert",
-      to: "#home-summary, .home-workout-actions, #home-expansion-content"
+      to: "#home-summary, .home-workout-actions, #home-expansion-content, .home-choose-head"
     )
-    |> JS.focus(to: "#home-summary")
+    |> JS.focus(to: "#home-summary, #home-library")
     |> JS.push("close_chooser")
   end
 
@@ -58,6 +59,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:start_client_session_id, :string, required: true)
   attr(:inspection_rows, :list, required: true)
   attr(:expanded_groups, :any, required: true)
+  attr(:coaches, :list, required: true)
   attr(:local_error, :any, required: true)
   attr(:chooser_open?, :boolean, required: true)
   attr(:flash, :map, required: true)
@@ -83,22 +85,14 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           <%!-- More workouts than weekend days: a way to Claude, and play still starts this one. --%>
           <p :if={@catch_up} id="home-catch-up" class="home-catch-up">
             {catch_up_label(@catch_up)}
-            <a
+            <.coach_link
               id="home-reschedule"
-              href={reschedule_url(@catch_up)}
-              target="_blank"
-              rel="noopener"
-              class="home-text-action home-word-action"
-              aria-label="Reschedule with Claude: opens Claude with the week named"
-            >
-              <img
-                src={~p"/images/agents/claude.png"}
-                alt=""
-                width="20"
-                height="20"
-                class="home-agent-icon home-agent-icon-small"
-              /> Reschedule
-            </a>
+              coaches={@coaches}
+              prompt={reschedule_prompt(@catch_up)}
+              label="Reschedule"
+              says="Reschedule with {coach}: opens {coach} with the week named"
+              menu?={false}
+            />
           </p>
           <%!-- The day is always named, so tomorrow's workout cannot pass for today's. --%>
           <p id="home-next-day" class="home-next-day">
@@ -156,22 +150,13 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
             >
               <.icon name="hero-arrows-right-left" class="size-5" /> Swap
             </button>
-            <a
+            <.coach_link
               id="home-edit"
-              href={edit_url(@home_next, @today)}
-              target="_blank"
-              rel="noopener"
-              class="home-text-action home-word-action"
-              aria-label="Change with Claude: opens Claude with this workout named"
-            >
-              <img
-                src={~p"/images/agents/claude.png"}
-                alt=""
-                width="20"
-                height="20"
-                class="home-agent-icon home-agent-icon-small"
-              /> Change
-            </a>
+              coaches={@coaches}
+              prompt={edit_prompt(@home_next, @today)}
+              label="Change"
+              says="Change with {coach}: opens {coach} with this workout named"
+            />
           </div>
         </div>
         <%!-- Start is docked at the bottom of a phone or tablet, under the thumb; on a wide
@@ -396,6 +381,114 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
     """
   end
 
+  attr(:id, :string, required: true)
+  attr(:coaches, :list, required: true, doc: "the account's coaches, the default first")
+  attr(:prompt, :string, required: true, doc: "what the new chat opens with")
+  attr(:label, :string, required: true, doc: "the visible words; {coach} is the coach's name")
+  attr(:says, :string, required: true, doc: "the accessible name; {coach} is the coach's name")
+  attr(:class, :string, default: "home-text-action home-word-action")
+  attr(:menu?, :boolean, default: true, doc: "offer the choice of coach beside this link")
+  slot(:inner_block)
+
+  @doc """
+  A link that opens the default coach on a new chat with the prompt typed. With more than one
+  coach connected an arrow beside it opens the menu that changes the default.
+  """
+  def coach_link(%{coaches: [default | _]} = assigns) do
+    name = Provider.name(default)
+
+    assigns =
+      assign(assigns,
+        default: default,
+        label: String.replace(assigns.label, "{coach}", name),
+        says: String.replace(assigns.says, "{coach}", name),
+        choice?: assigns.menu? and match?([_, _ | _], assigns.coaches)
+      )
+
+    ~H"""
+    <span class="home-coach" phx-click-away={@choice? && close_coach_menu(@id)}>
+      <a
+        id={@id}
+        href={Provider.chat_url(@default, @prompt)}
+        target="_blank"
+        rel="noopener"
+        class={@class}
+        aria-label={@says}
+      >
+        <.coach_icon provider={@default} /> {@label}{render_slot(@inner_block)}
+      </a>
+      <button
+        :if={@choice?}
+        id={"#{@id}-coaches"}
+        type="button"
+        class="home-coach-more"
+        aria-label="Change coach"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls={"#{@id}-menu"}
+        phx-click={
+          JS.toggle_attribute({"hidden", ""}, to: "##{@id}-menu")
+          |> JS.toggle_attribute({"aria-expanded", "true", "false"})
+        }
+      >
+        <.icon name="hero-chevron-right-mini" class="size-4" />
+      </button>
+      <div
+        :if={@choice?}
+        id={"#{@id}-menu"}
+        class="home-coach-menu"
+        role="menu"
+        aria-label="Coach"
+        hidden
+        phx-window-keydown={close_coach_menu(@id)}
+        phx-key="escape"
+      >
+        <button
+          :for={coach <- @coaches}
+          type="button"
+          role="menuitemradio"
+          aria-checked={to_string(coach == @default)}
+          phx-click={close_coach_menu(@id) |> JS.push("set_coach")}
+          phx-value-coach={coach}
+        >
+          <.coach_icon provider={coach} />
+          <span>{Provider.name(coach)}</span>
+          <.icon :if={coach == @default} name="hero-check-mini" class="size-4" />
+        </button>
+      </div>
+    </span>
+    """
+  end
+
+  defp close_coach_menu(id) do
+    JS.set_attribute({"hidden", ""}, to: "##{id}-menu")
+    |> JS.set_attribute({"aria-expanded", "false"}, to: "##{id}-coaches")
+  end
+
+  attr(:provider, :atom, required: true)
+
+  # Claude has its mark; another coach has a plain glyph until its own is added.
+  defp coach_icon(%{provider: :claude} = assigns) do
+    ~H"""
+    <img
+      src={~p"/images/agents/claude.png"}
+      alt=""
+      width="20"
+      height="20"
+      class="home-agent-icon home-agent-icon-small"
+    />
+    """
+  end
+
+  defp coach_icon(assigns) do
+    ~H"""
+    <span class="home-agent-icon home-agent-icon-small home-agent-glyph" aria-hidden="true">
+      <.icon name="hero-chat-bubble-oval-left-mini" class="size-3.5" />
+    </span>
+    """
+  end
+
+  attr(:coaches, :list, required: true)
   attr(:local_error, :any, required: true)
   attr(:chooser_open?, :boolean, required: true)
   attr(:flash, :map, required: true)
@@ -407,46 +500,50 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
 
-  # Nothing is planned: Home is the library.
+  # Nothing is planned: the same head as a planned day, with the library and the coach as its
+  # two actions, where Swap and Change are. The library opens in the drawer.
   def choose(assigns) do
     ~H"""
     <section id="home-ready-recommendation" class="home-choose" data-expanded="true">
-      <%!-- The same head as a planned or a trained day: the day, one heading, the way to Claude. --%>
       <header class="home-choose-head">
         <p class="home-next-day">Today</p>
         <h1 class="home-state-heading">Nothing planned</h1>
-        <a
-          id="home-ask-plan"
-          href={"https://claude.ai/new?" <> URI.encode_query(%{"q" => "Plan my burpee workout for today in the burpee trainer."})}
-          target="_blank"
-          rel="noopener"
-          class="home-ask-agent"
-        >
-          <img
-            src={~p"/images/agents/claude.png"}
-            alt=""
-            width="24"
-            height="24"
-            class="home-agent-icon"
-          /> Ask Claude to plan it <.icon name="hero-arrow-up-right" class="size-4" />
-        </a>
-        <p id="home-empty-hint" class="home-empty-hint">Or pick one</p>
+        <div class="home-secondary-actions">
+          <button
+            id="home-library"
+            data-primary-action="choose"
+            type="button"
+            class="home-text-action home-word-action"
+            phx-click={open_chooser()}
+            aria-label="Library: choose a workout"
+            aria-haspopup="dialog"
+            aria-controls="home-alternatives-panel"
+          >
+            <.icon name="hero-queue-list" class="size-5" /> Library
+          </button>
+          <.coach_link
+            id="home-ask-plan"
+            coaches={@coaches}
+            prompt="Plan my burpee workout for today in the burpee trainer."
+            label="Plan"
+            says="Plan with {coach}: opens {coach} to plan today's workout"
+          />
+        </div>
       </header>
       <p :if={@local_error} id="home-initialization-error" role="status">
         {@local_error}
       </p>
-      <div id="home-library" data-primary-action="choose">
-        <.library
-          flash={@flash}
-          active_tab={@active_tab}
-          filters_open?={@filters_open?}
-          filters={@filters}
-          current_level={@current_level}
-          alternatives_empty?={@alternatives_empty?}
-          alternatives_filtered_out?={@alternatives_filtered_out?}
-          alternatives={@alternatives}
-        />
-      </div>
+      <.chooser
+        chooser_open?={@chooser_open?}
+        flash={@flash}
+        active_tab={@active_tab}
+        filters_open?={@filters_open?}
+        filters={@filters}
+        current_level={@current_level}
+        alternatives_empty?={@alternatives_empty?}
+        alternatives_filtered_out?={@alternatives_filtered_out?}
+        alternatives={@alternatives}
+      />
     </section>
     """
   end
@@ -721,17 +818,13 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
   defp agent({:coach, agent}), do: agent
 
-  # Claude opened on a new chat with the workout already named; the owner finishes the sentence
-  # and Claude changes it through MCP. The app cannot send it for them.
-  defp edit_url(%{item: item, workout: workout}, today) do
+  # The coach opened on a new chat with the workout already named; the owner finishes the
+  # sentence and the coach changes it through MCP. The app cannot send it for them.
+  defp edit_prompt(%{item: item, workout: workout}, today) do
     day = if item.scheduled_on == today, do: "today", else: Date.to_iso8601(item.scheduled_on)
 
-    "https://claude.ai/new?" <>
-      URI.encode_query(%{
-        "q" =>
-          "Edit the burpee workout queued for #{day}: #{workout.name} " <>
-            "(queue item #{item.id} in the burpee trainer). Change it like this: "
-      })
+    "Edit the burpee workout queued for #{day}: #{workout.name} " <>
+      "(queue item #{item.id} in the burpee trainer). Change it like this: "
   end
 
   defp catch_up_label(%{workouts: workouts, days: 1}), do: "#{workouts} workouts left, 1 day"
@@ -739,15 +832,11 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   defp catch_up_label(%{workouts: workouts, days: days}),
     do: "#{workouts} workouts left, #{days} days"
 
-  defp reschedule_url(%{workouts: workouts, days: days}) do
+  defp reschedule_prompt(%{workouts: workouts, days: days}) do
     left = if days == 1, do: "today is the last day", else: "#{days} days are left"
 
-    "https://claude.ai/new?" <>
-      URI.encode_query(%{
-        "q" =>
-          "I have #{workouts} burpee workouts still queued this week in the burpee trainer " <>
-            "and #{left}. Reschedule what is left."
-      })
+    "I have #{workouts} burpee workouts still queued this week in the burpee trainer " <>
+      "and #{left}. Reschedule what is left."
   end
 
   @doc "A queued day as Home says it: Today, Tomorrow, the weekday and date, or the day it was left from."

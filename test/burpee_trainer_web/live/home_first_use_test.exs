@@ -19,7 +19,13 @@ defmodule BurpeeTrainerWeb.HomeFirstUseTest do
     assert has_element?(view, "[data-home-state=library] [data-primary-action=choose]")
     refute has_element?(view, "#home-action")
 
-    assert has_element?(view, "#home-library #home-alternatives", "Starter Six-Count")
+    view |> element("#home-library") |> render_click()
+
+    assert has_element?(
+             view,
+             "#home-alternatives-panel:not([hidden]) #home-alternatives",
+             "Starter Six-Count"
+           )
   end
 
   test "a stale delete in the normal chooser reports the failure in place", %{

@@ -13,8 +13,11 @@ still planned than days left, Home adds one line ("3 workouts left, 2 days") wit
 opens Claude to reschedule; play still starts the workout shown. Start runs it, docked at
 the bottom of the screen; a tap on the line that sums up the sets opens them in place. Swap
 picks another from the library by hand. "Change with Claude" opens Claude on a new chat with the workout
-named (`claude.ai/new?q=…`); the owner says what to change and Claude changes it through MCP. With nothing planned Home is the
-library. Once today is trained, Home says "Done for today" with one link, "Ask Claude how it went", which opens
+named (`claude.ai/new?q=…`); the owner says what to change and Claude changes it through MCP. Every link to the coach opens the account's default one (`Coach.Provider`, `Accounts.coaches/1`):
+Claude, until another assistant has connected through MCP (noted from the client's name at
+`initialize`) and the owner picks it from the menu the arrow beside the link opens. The arrow
+is there only with more than one connected. With nothing planned Home says so and
+offers two actions: "Library", which opens the drawer Swap opens, and "Plan", which opens Claude. Once today is trained, Home says "Done for today" with one link, "Ask Claude how it went", which opens
 Claude on a new chat with the question typed. Home shows no result: how it went is the agent's.
 
 ## Lifecycle

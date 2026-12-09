@@ -45,11 +45,10 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
   test "an empty queue is the library; what Claude queues shows on an open Home with its reason, Swap and Edit",
        %{conn: conn, scope: scope, plan: plan, today: today} do
     {:ok, home, _} = live(conn, ~p"/")
-    # Nothing planned: Home is the library itself, with no drawer to open first.
-    assert has_element?(
-             home,
-             "#home-page[data-home-state=library] #home-library #home-alternatives"
-           )
+    # Nothing planned: Home offers the library, which opens in the drawer.
+    assert has_element?(home, "#home-page[data-home-state=library] #home-library")
+    home |> element("#home-library") |> render_click()
+    assert has_element?(home, "#home-alternatives-panel:not([hidden]) #home-alternatives")
 
     assert has_element?(home, "#home-alternative-plan-#{plan.id}-select")
     refute has_element?(home, "#home-action")

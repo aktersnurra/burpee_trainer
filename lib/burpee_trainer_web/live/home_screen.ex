@@ -51,15 +51,11 @@ defmodule BurpeeTrainerWeb.HomeScreen do
   defp state_tag({state, _}), do: state
   defp state_tag(state), do: state
 
-  defp ask_url(session) do
+  defp ask_prompt(session) do
     which = if session, do: " (session #{session.id} in the burpee trainer)", else: ""
 
-    "https://claude.ai/new?" <>
-      URI.encode_query(%{
-        "q" =>
-          "Review today's burpee session#{which}. How did it go against the plan, " <>
-            "where did I fade, and what does that mean for my next workout?"
-      })
+    "Review today's burpee session#{which}. How did it go against the plan, " <>
+      "where did I fade, and what does that mean for my next workout?"
   end
 
   @doc "The Home screen: `HomeLive` calls it with its own assigns (see docs/ui.md)."
@@ -158,21 +154,16 @@ defmodule BurpeeTrainerWeb.HomeScreen do
               <section id="home-done-today" class="home-result">
                 <p class="home-next-day">Today</p>
                 <h1 class="home-state-heading">Done for today</h1>
-                <a
+                <HomeWorkoutComponents.coach_link
                   id="home-ask-agent"
-                  href={ask_url(@result_today_session)}
-                  target="_blank"
-                  rel="noopener"
+                  coaches={@coaches}
+                  prompt={ask_prompt(@result_today_session)}
+                  label="Ask {coach} how it went"
+                  says="Ask {coach} how it went: opens {coach} with the question typed"
                   class="home-ask-agent"
                 >
-                  <img
-                    src={~p"/images/agents/claude.png"}
-                    alt=""
-                    width="24"
-                    height="24"
-                    class="home-agent-icon"
-                  /> Ask Claude how it went <.icon name="hero-arrow-up-right" class="size-4" />
-                </a>
+                  <.icon name="hero-arrow-up-right" class="size-4" />
+                </HomeWorkoutComponents.coach_link>
                 <p :if={@home_upcoming} id="home-done-next" class="home-done-next">
                   <span class="home-done-next-label">Next</span>
                   {HomeWorkoutComponents.day_name(
@@ -183,6 +174,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
               </section>
             <% {:planned, _next} -> %>
               <HomeWorkoutComponents.workspace
+                coaches={@coaches}
                 expanded?={@expanded?}
                 start_choices={@start_choices}
                 start_client_session_id={@start_client_session_id}
@@ -204,6 +196,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
               />
             <% :library -> %>
               <HomeWorkoutComponents.choose
+                coaches={@coaches}
                 local_error={@local_error}
                 chooser_open?={@chooser_open?}
                 flash={@flash}

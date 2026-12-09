@@ -1,7 +1,7 @@
 defmodule BurpeeTrainer.Home.State do
   @moduledoc """
   Pure: facts to the one thing Home shows. A session in progress comes first, then a day
-  already trained, then the next planned item; with nothing planned Home is the library.
+  already trained, then the next planned item; with nothing planned Home offers the library.
   `catch_up/1` says when the weekend holds more workouts than days.
   """
 

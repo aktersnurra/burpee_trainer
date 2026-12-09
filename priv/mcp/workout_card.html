@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workout</title>
 <style>
-:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#3f73b8}
-:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#a9cdf5}
+:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#86aee0}
+:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#bad7ff}
 :root{--bg:var(--color-background-primary,var(--f-bg));--text:var(--color-text-primary,var(--f-text));--muted:var(--color-text-secondary,var(--f-muted));--fill:var(--color-background-secondary,var(--f-fill));--line:var(--color-border-secondary,var(--f-line));--inv:var(--color-background-inverse,var(--f-inv));--invt:var(--color-text-inverse,var(--f-invt));--ring:var(--color-ring-primary,var(--f-ring))}
 html,body{margin:0;background:transparent}
 body{color:var(--text);font-family:var(--font-sans,system-ui,sans-serif);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
@@ -19,22 +19,24 @@ button:disabled{cursor:default;opacity:.5;transform:none}
 .card.wait{min-height:320px}
 .small{font-size:14px;line-height:1.4}
 .mute{color:var(--muted)}
-h2{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
+h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.9px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
 .inert h2{color:var(--muted)}
 .inert.done h2{color:var(--text)}
-.status{display:flex;align-items:center;gap:6px;min-height:32px;margin-top:6px}
+.head{width:100%;margin-top:6px;text-align:center}
+.head .meta{margin-top:8px}
+.status{display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;margin-top:6px}
 svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
 .pace{width:100%;margin-top:14px}
 .bars{display:flex;align-items:flex-end;gap:2px;height:44px}
 .bars span{flex:1;min-width:0;border-radius:2px 2px 0 0;background:var(--text);opacity:.82}
 .axis{display:flex;justify-content:space-between;margin-top:4px;font-variant-numeric:tabular-nums}
-.acts{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:14px}
+.acts{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;margin-top:22px}
 .more{display:inline-flex;align-items:center;gap:6px;height:44px;color:var(--muted)}
 .chev{display:grid;transition:transform .3s cubic-bezier(.22,1,.36,1)}
 [aria-expanded="true"] .chev{transform:rotate(180deg)}
-.go{display:inline-flex;align-items:center;justify-content:center;width:76px;height:44px;border-radius:22px;background:var(--inv);color:var(--invt)}
+.go{display:inline-flex;align-items:center;justify-content:center;width:112px;height:48px;border-radius:999px;background:var(--inv);color:var(--invt)}
 .go:focus-visible,.pill:focus-visible,.opt:focus-visible{border-radius:22px}
-.start{display:inline-flex;align-items:center;height:44px}
+.start{display:inline-flex;align-items:center;height:48px}
 .start .go{margin-left:8px}
 .opt{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;color:var(--text)}
 .opt[aria-pressed="false"]{color:var(--muted)}
@@ -279,10 +281,10 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
   function subtitle(data, live) {
     var workout = data.workout, previous = data.previous;
     if (data.item.status === "done") return minutes(workout.duration_sec);
-    var line = minutes(workout.duration_sec) + ", " + workout.reps + " reps";
+    var line = minutes(workout.duration_sec) + " · " + workout.reps + " reps";
     var before = previous && (previous.planned_reps === null ? previous.reps : previous.planned_reps);
     if (live && typeof before === "number" && before !== workout.reps)
-      line += (workout.reps > before ? ", up from " : ", down from ") + before;
+      line += (workout.reps > before ? " · up from " : " · down from ") + before;
     return line;
   }
 
@@ -477,22 +479,24 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     var width = Math.max(240, Math.floor(root.clientWidth - 20));
     root.className = "card" + (live ? "" : " inert") + (done ? " done" : "");
     root.setAttribute("aria-label", dayLabel(item) + ": " + workout.name);
-    root.appendChild(h("p", { class: "small mute" }, dayLabel(item)));
-    root.appendChild(h("h2", null, workout.name));
-    root.appendChild(h("p", { class: "mute", style: "margin-top:2px" }, subtitle(data, live)));
-    if (!live) root.appendChild(statusLine(item));
+    // The head is Home's: the day, the name as the heading, minutes and reps, centred.
+    root.appendChild(h("div", { class: "head" },
+      h("p", { class: "mute" }, dayLabel(item)),
+      h("h2", null, workout.name),
+      h("p", { class: "meta mute" }, subtitle(data, live)),
+      !live && statusLine(item)));
     if (live || done) { var drawn = chart(data, width); if (drawn) root.appendChild(drawn); }
     if (!live) return;
 
     var count = workout.sets.length;
     root.appendChild(pace(workout.sets));
     root.appendChild(h("div", { class: "acts" },
-      h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
-        count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14))),
       h("div", { class: "start", role: "group", "aria-label": "Start" },
         state.start && option(OPTIONS[0]),
         state.start && option(OPTIONS[1]),
-        h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true)))));
+        h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true))),
+      h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
+        count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14)))));
     if (state.link) root.appendChild(h("a", { class: "text small", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
     root.appendChild(h("div", { id: "all-sets", class: "detail" + (state.open ? " open" : "") }, h("div", { id: "all-sets-body" }, listing(data))));
   }

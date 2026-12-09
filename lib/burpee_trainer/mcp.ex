@@ -8,7 +8,7 @@ defmodule BurpeeTrainer.Mcp do
   """
 
   alias BurpeeTrainer.Accounts.Scope
-  alias BurpeeTrainer.Coach.Tool
+  alias BurpeeTrainer.Coach.{Provider, Tool}
 
   alias BurpeeTrainer.Mcp.{
     AnalyticsGuide,
@@ -79,8 +79,14 @@ defmodule BurpeeTrainer.Mcp do
   def handle(_scope, request, _tools),
     do: error(if(is_map(request), do: Map.get(request, "id")), -32600, "Invalid Request")
 
-  defp dispatch(_scope, "initialize", params, _tools) do
+  defp dispatch(scope, "initialize", params, _tools) do
     requested = params["protocolVersion"]
+
+    # The assistant that connects is offered on Home as a coach.
+    with %{"name" => name} <- params["clientInfo"],
+         {:ok, provider} <- Provider.from_client_name(name) do
+      :ok = BurpeeTrainer.Accounts.note_coach(scope, provider)
+    end
 
     {:ok,
      %{

@@ -195,6 +195,18 @@ defmodule BurpeeTrainerWeb.HomeLive do
     {:noreply, assign(socket, start_choices: choices)}
   end
 
+  # The owner picks which connected coach Home's links open.
+  def handle_event("set_coach", %{"coach" => raw}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, provider} <- BurpeeTrainer.Coach.Provider.parse(raw),
+         :ok <- Accounts.set_default_coach(scope, provider) do
+      {:noreply, assign(socket, coaches: Accounts.coaches(scope))}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
   def handle_event(event, params, socket)
       when event in [
              "close_history",
@@ -306,7 +318,11 @@ defmodule BurpeeTrainerWeb.HomeLive do
   def assign_home(socket), do: assign_home(socket, socket.assigns.home_now.())
 
   def assign_home(socket, now) do
-    socket = assign(socket, home_snapshot_now: now)
+    socket =
+      assign(socket,
+        home_snapshot_now: now,
+        coaches: Accounts.coaches(socket.assigns.current_scope)
+      )
 
     case Home.facts(socket.assigns.current_scope, now) do
       {:ok, facts} ->

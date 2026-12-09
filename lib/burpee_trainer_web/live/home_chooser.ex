@@ -8,10 +8,6 @@ defmodule BurpeeTrainerWeb.HomeChooser do
   alias BurpeeTrainer.Queue.Draft
   alias BurpeeTrainerWeb.{HomeWorkspace, HomeLive}
 
-  # With nothing planned the library is Home itself; there is no drawer to open.
-  def handle_event("open_chooser", _, %{assigns: %{home_next: nil}} = socket),
-    do: {:noreply, socket}
-
   def handle_event("open_chooser", _, socket) do
     {:noreply,
      socket

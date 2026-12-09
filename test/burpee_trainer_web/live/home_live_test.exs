@@ -297,7 +297,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert [
              ["set_attr", %{"attr" => ["hidden", ""], "to" => "#home-alternatives-panel"}],
              ["remove_attr", %{"attr" => "inert"}],
-             ["focus", %{"to" => "#home-summary"}],
+             ["focus", %{"to" => "#home-summary, #home-library"}],
              ["push", %{"event" => "close_chooser"}]
            ] = Jason.decode!(close)
   end

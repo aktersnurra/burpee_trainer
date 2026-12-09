@@ -9,13 +9,14 @@ card has run only against a stand-in host, not yet in Claude.
 Asked "what's today?", Claude answers with one sentence of why and a card the app draws inside
 the chat:
 
-- the day, the workout's name, and one line: minutes, reps, and the change from last time;
+- the day, the workout's name as the heading, and one line (minutes, reps, the change from
+  last time), centred as on Home;
 - the path: reps per session of this goal so far, today as an open ring, and a dotted line
   from the goal's baseline to its target;
 - the reps in each minute of the workout as bars, so the work and the rests show at a glance
   (a set's change from last time is in the open list);
-- "All 8 sets" on the left; on the right the camera and the warm-up as two icon toggles, then
-  the play button. The list opens below that line.
+- centred: the camera and the warm-up as two icon toggles, then the play pill; under them
+  "All 8 sets", which opens the list below.
 
 The toggles say how play starts the workout: a solid icon is on, an outline struck through
 is off. They begin as the
@@ -122,19 +123,21 @@ refuses without it. The app stores it with the item (`queue_items.review`), retu
 Asked how the week is going, Claude calls `show_week` (no arguments) and the app draws a
 second card, `ui://burpee/week-card`:
 
-- "This week", the minutes done of the target, and one line: sessions done of those done and
-  queued, and the streak when it is two weeks or more;
-- one bar per session, as wide as its minutes and in its type's colour: filled when done, an
-  outline when queued, each with its day and type. Minutes of the target with nothing queued
-  for them stay empty. Past five bars the type is left to the colour, and a bar under a
-  tenth of the row has no label;
-- the next queued workout's path, as its own card draws it, under "Six-count, reps per
-  session". A week with nothing queued, or only a video, has no graph.
+- the week bar from the top of Home: minutes done of the target, the week's dates, the line;
+- the seven days, a letter each with a mark under it in the type's colour: filled is a session
+  done, a ring is one queued, a speck is a free day. Today's letter is bold;
+- the next queued workout set as Home sets it, centred: the day ("Today", "From Monday"), the
+  name as the heading, minutes and reps, and the play pill, which opens the runner as the
+  account last started a workout. With nothing queued it says "Nothing planned", or "Done"
+  with the sessions and the streak once the target is met.
+
+Both cards use the app's own pieces (its week bar, heading, play pill and type colours) so
+they read as the app; the font is the host's. What is not planned yet is Claude's to say.
 
 The payload (`Mcp.WeekCard`, `build/1` pure): `week` (start, today, minutes done and target,
 streak), `sessions` (done ones, then this week's queued ones by day: status, date, type,
 minutes, queue id) and `next`, the workout card's payload for the next queued workout. The
-card has no actions. Drawn again, it calls `show_week` itself and shows the week as it stands.
+card's one action is play. Drawn again, it calls `show_week` itself and shows the week as it stands.
 
 ## Not in this spec
 

@@ -8,6 +8,7 @@ defmodule BurpeeTrainer.Accounts do
   import Ecto.Query
 
   alias BurpeeTrainer.Accounts.{Scope, User}
+  alias BurpeeTrainer.Coach.Provider
   alias BurpeeTrainer.Repo
 
   @doc """
@@ -133,6 +134,50 @@ defmodule BurpeeTrainer.Accounts do
       when is_boolean(camera) and is_boolean(warmup) do
     Repo.update_all(from(u in User, where: u.id == ^id),
       set: [start_camera: camera, start_warmup: warmup]
+    )
+
+    :ok
+  end
+
+  @doc """
+  The assistants that coach this account, the default first. Claude is always one of them:
+  it is the coach until the owner picks another that has connected.
+  """
+  @spec coaches(Scope.t()) :: [Provider.t(), ...]
+  def coaches(%Scope{user: %User{id: id}}) do
+    stored =
+      Repo.one!(from u in User, where: u.id == ^id, select: u.coaches)
+      |> Jason.decode!()
+      |> Enum.flat_map(fn raw ->
+        case Provider.parse(raw) do
+          {:ok, provider} -> [provider]
+          :error -> []
+        end
+      end)
+
+    if :claude in stored, do: stored, else: [:claude | stored]
+  end
+
+  @doc "Notes that an assistant connected through MCP; it does not become the default."
+  @spec note_coach(Scope.t(), Provider.t()) :: :ok
+  def note_coach(%Scope{} = scope, provider) when is_atom(provider) do
+    coaches = coaches(scope)
+    if provider in coaches, do: :ok, else: put_coaches(scope, coaches ++ [provider])
+  end
+
+  @doc "Makes a connected assistant the one Home's links open."
+  @spec set_default_coach(Scope.t(), Provider.t()) :: :ok | {:error, :not_connected}
+  def set_default_coach(%Scope{} = scope, provider) when is_atom(provider) do
+    coaches = coaches(scope)
+
+    if provider in coaches,
+      do: put_coaches(scope, [provider | List.delete(coaches, provider)]),
+      else: {:error, :not_connected}
+  end
+
+  defp put_coaches(%Scope{user: %User{id: id}}, coaches) do
+    Repo.update_all(from(u in User, where: u.id == ^id),
+      set: [coaches: Jason.encode!(Enum.map(coaches, &Atom.to_string/1))]
     )
 
     :ok

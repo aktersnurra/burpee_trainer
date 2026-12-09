@@ -1056,9 +1056,25 @@ a.home-text-action:focus-visible { outline: 2px solid var(--focus); outline-offs
 @media (hover: hover) { :is(.home-ask-agent, .home-inline-link):hover { color: var(--ink-soft); } }
 @media (prefers-reduced-motion: reduce) { .home-ask-agent { transition: none; } .home-ask-agent:active { transform: none; } }
 .home-agent-icon { width: 24px; height: 24px; border-radius: 6px; }
+/* A coach without its own mark: a plain glyph on ink. */
+.home-agent-glyph { display: inline-grid; place-items: center; background: var(--ink); color: var(--color-base-100); }
+/* The default coach's link, and beside it the arrow that opens the choice of coach. */
+.home-coach { position: relative; display: inline-flex; align-items: center; }
+.home-coach-more { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-left: -12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }
+.home-coach-more:active { transform: scale(.94); transition-duration: 60ms; }
+.home-coach-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -6px; }
+/* The arrow points right when the menu is folded and turns down as it opens. */
+.home-coach-more > span { transition: transform var(--motion-quick) var(--ease-out); }
+.home-coach-more[aria-expanded="true"] { color: var(--ink); }
+.home-coach-more[aria-expanded="true"] > span { transform: rotate(90deg); }
+.home-coach-menu { position: absolute; z-index: 6; top: calc(100% + 4px); right: 0; display: grid; width: 200px; padding: 6px; border-radius: 12px; background: var(--color-base-200); box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgb(38 39 34 / .10); text-align: left; }
+.home-coach-menu[hidden] { display: none; }
+.home-coach-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 400 var(--text-body)/1.2 var(--font-sans); text-align: left; }
+.home-coach-menu button span:not(.home-agent-icon) { flex: 1; }
+.home-coach-menu button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .home-coach-more:hover { color: var(--ink); } .home-coach-menu button:hover { background: var(--fill); } }
+@media (prefers-reduced-motion: reduce) { .home-coach-more, .home-coach-more > span { transition: none; } .home-coach-more:active { transform: none; } }
 .home-done-next { margin-top: 36px; font-size: var(--text-body); line-height: 1.5; }
 .home-done-next-label { display: block; color: var(--muted); font-size: var(--text-small); }
-#home-ready-recommendation.home-choose { max-width: 640px; }
 .home-choose-head { margin-top: clamp(48px, 9svh, 96px); text-align: center; }
-.home-empty-hint { margin: 28px 0 8px; color: var(--muted); font-size: var(--text-small); line-height: 1.5; }
 .home-inline-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; border-radius: 4px; }
