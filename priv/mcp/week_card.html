@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>This week</title>
+<style>
+:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#3f73b8}
+:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#a9cdf5}
+:root{--bg:var(--color-background-primary,var(--f-bg));--text:var(--color-text-primary,var(--f-text));--muted:var(--color-text-secondary,var(--f-muted));--fill:var(--color-background-secondary,var(--f-fill));--line:var(--color-border-secondary,var(--f-line));--inv:var(--color-background-inverse,var(--f-inv));--invt:var(--color-text-inverse,var(--f-invt));--ring:var(--color-ring-primary,var(--f-ring))}
+html,body{margin:0;background:transparent}
+body{color:var(--text);font-family:var(--font-sans,system-ui,sans-serif);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+p{margin:0}
+button,a{font:inherit;cursor:pointer;border:0;padding:0;background:transparent;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .18s ease,background-color .18s ease}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+button:active,a:active{transform:scale(.97);transition-duration:60ms}
+button:disabled{cursor:default;opacity:.5;transform:none}
+.card{display:flex;flex-direction:column;align-items:flex-start;font-variant-numeric:tabular-nums;padding:2px 10px 4px;overflow:hidden;max-width:480px;box-sizing:border-box}
+.card.wait{min-height:200px}
+.small{font-size:14px;line-height:1.4}
+.mute{color:var(--muted)}
+h2{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.02em}
+svg.path{display:block;margin-top:2px;font-family:inherit;overflow:visible}
+.segs{display:flex;gap:6px;width:100%;margin-top:18px}
+.segcol{display:flex;flex-direction:column;align-items:flex-start;flex-basis:0;min-width:0}
+.segcol span{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.seg{display:block;width:100%;height:10px;border-radius:5px;margin-bottom:8px;box-sizing:border-box;border:1.5px solid var(--c)}
+.seg.done{background:var(--c)}
+.text{display:inline-flex;align-items:center;height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<section id="card" class="card wait" aria-label="This week"><p class="small mute">Reading the week</p></section>
+<script>
+(function () {
+  "use strict";
+
+  // The host: JSON-RPC 2.0 over postMessage, as the MCP Apps specification (2026-01-26) has it.
+  // The same plumbing and graph as the workout card (workout_card.html): each page is served whole.
+  var host = window.parent;
+  var nextId = 1;
+  var pending = {};
+
+  function post(message) { host.postMessage(message, "*"); }
+  function notify(method, params) { post({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function request(method, params) {
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      pending[id] = { resolve: resolve, reject: reject };
+      post({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    });
+  }
+
+  var state = { data: null, failed: false };
+  var root = document.getElementById("card");
+
+  window.addEventListener("message", function (event) {
+    var message = event.data;
+    if (event.source !== host || !message || message.jsonrpc !== "2.0") return;
+
+    if (message.method === undefined) {
+      var waiting = pending[message.id];
+      if (!waiting) return;
+      delete pending[message.id];
+      if (message.error) waiting.reject(message.error); else waiting.resolve(message.result);
+      return;
+    }
+
+    var params = message.params || {};
+    switch (message.method) {
+      case "ui/notifications/tool-input":
+        break;
+      case "ui/notifications/tool-result":
+        if (params.isError || !params.structuredContent) { state.failed = true; draw(); break; }
+        show(params.structuredContent);
+        break;
+      case "ui/notifications/tool-cancelled":
+        state.failed = true; draw();
+        break;
+      case "ui/notifications/host-context-changed":
+        applyContext(params); draw();
+        break;
+      case "ui/resource-teardown":
+      case "ping":
+        if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: {} });
+        break;
+      default:
+        if (message.id !== undefined)
+          post({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  function applyContext(context) {
+    if (!context) return;
+    var style = document.documentElement.style;
+    if (context.theme) document.documentElement.setAttribute("data-theme", context.theme);
+    var variables = context.styles && context.styles.variables;
+    if (variables) Object.keys(variables).forEach(function (name) {
+      if (name.indexOf("--") === 0 && typeof variables[name] === "string") style.setProperty(name, variables[name]);
+    });
+    var fonts = context.styles && context.styles.css && context.styles.css.fonts;
+    if (typeof fonts === "string" && !document.getElementById("host-fonts")) {
+      var sheet = document.createElement("style");
+      sheet.id = "host-fonts";
+      sheet.textContent = fonts;
+      document.head.appendChild(sheet);
+    }
+  }
+
+  function show(data) {
+    state.data = data;
+    state.failed = false;
+    draw();
+  }
+
+  // An old card in the chat is drawn from the result it was made with: read the week as it stands.
+  function refresh() {
+    return request("tools/call", { name: "show_week", arguments: {} }).then(function (result) {
+      if (result && !result.isError && result.structuredContent) show(result.structuredContent);
+      else if (!state.data) { state.failed = true; draw(); }
+    }, function () {
+      if (!state.data) { state.failed = true; draw(); }
+    });
+  }
+
+  // DOM helpers: every string from the payload goes in as text, never as markup.
+  var SVG = "http://www.w3.org/2000/svg";
+  function h(tag, attrs) {
+    var node = document.createElement(tag);
+    fill(node, attrs, arguments, 2);
+    return node;
+  }
+  function s(tag, attrs) {
+    var node = document.createElementNS(SVG, tag);
+    fill(node, attrs, arguments, 2);
+    return node;
+  }
+  function fill(node, attrs, children, from) {
+    Object.keys(attrs || {}).forEach(function (name) {
+      var value = attrs[name];
+      if (value === null || value === undefined || value === false) return;
+      if (name === "onclick") node.addEventListener("click", value);
+      else node.setAttribute(name, value === true ? "" : value);
+    });
+    for (var i = from; i < children.length; i++) {
+      var child = children[i];
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(typeof child === "object" ? child : document.createTextNode(String(child)));
+    }
+  }
+  // Dates are the athlete's local days, as ISO strings; the card only labels and spaces them.
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dayNumber(iso) { return Math.round(Date.parse(iso + "T00:00:00Z") / 86400000); }
+  function shortDate(iso) { var d = new Date(iso + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; }
+  function weekday(iso) { return DAYS[new Date(iso + "T00:00:00Z").getUTCDay()]; }
+  function dayLabel(item) {
+    var ahead = dayNumber(item.date) - dayNumber(item.today);
+    if (ahead === 0) return "Today";
+    var date = weekday(item.date) + " " + shortDate(item.date);
+    return ahead === 1 ? "Tomorrow, " + date : date;
+  }
+  // Reps per session as a line, today's as a ring, and the dotted plan from the goal's start to its target.
+  function chart(data, width) {
+    var item = data.item, path = data.path, goal = path.goal, done = item.status === "done";
+    if (!path.points.length && !goal) return null;
+    var todayReps = done && item.done_reps !== null ? item.done_reps : data.workout.reps;
+    var points = path.points.map(function (p) { return { day: dayNumber(p.date), reps: p.reps }; });
+    var today = { day: dayNumber(item.date), reps: todayReps };
+    var all = points.concat([today]);
+    if (goal) all = all.concat([{ day: dayNumber(goal.from.date), reps: goal.from.reps }, { day: dayNumber(goal.to.date), reps: goal.to.reps }]);
+    var days = all.map(function (p) { return p.day; }), reps = all.map(function (p) { return p.reps; });
+    var d0 = Math.min.apply(null, days), d1 = Math.max.apply(null, days);
+    var lo = Math.min.apply(null, reps), hi = Math.max(Math.max.apply(null, reps), Math.ceil(lo * 1.25));
+    var left = 6, right = width - 12, top = 28, bottom = 124, height = 168;
+    function x(day) { return d1 === d0 ? right : left + (day - d0) / (d1 - d0) * (right - left); }
+    function y(value) { return hi === lo ? (top + bottom) / 2 : bottom - (value - lo) / (hi - lo) * (bottom - top); }
+    var colour = data.workout.burpee_type === "navy_seal" ? "var(--seal)" : "var(--six)";
+    var label = "Reps per session: " + points.map(function (p) { return p.reps; }).concat([(done ? "done " : "planned ") + todayReps]).join(", ") + ".";
+    if (goal) label += " The dotted line is the plan to " + goal.to.reps + " by " + shortDate(goal.to.date) + ".";
+    var svg = s("svg", { class: "path", width: width, height: height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": label });
+    var tx = x(today.day), ty = y(today.reps);
+
+    if (goal) {
+      var gx0 = x(dayNumber(goal.from.date)), gy0 = y(goal.from.reps), gx1 = x(dayNumber(goal.to.date)), gy1 = y(goal.to.reps);
+      svg.appendChild(s("line", { x1: gx0, y1: gy0, x2: gx1, y2: gy1, stroke: "var(--muted)", "stroke-width": 1.5, "stroke-dasharray": "1 6", "stroke-linecap": "round" }));
+      svg.appendChild(s("circle", { cx: gx1, cy: gy1, r: 3.5, fill: "var(--muted)" }));
+      // Beside today's own number the goal's goes under its dot, so the two never touch.
+      svg.appendChild(s("text", { x: Math.min(gx1 + 4, width), y: gx1 - tx < 48 ? gy1 + 22 : gy1 - 12, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, goal.to.reps));
+      var mx = tx + (gx1 - tx) * 0.5, my = gy0 + (gy1 - gy0) * ((mx - gx0) / ((gx1 - gx0) || 1));
+      if (gx1 - tx > 150) svg.appendChild(s("text", { x: mx, y: my + 22, "text-anchor": "middle", "font-size": 14, fill: "var(--muted)" }, "the plan"));
+      if (width - tx > 110) svg.appendChild(s("text", { x: width, y: 164, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, shortDate(goal.to.date)));
+    }
+
+    var line = points.concat([today]).map(function (p) { return x(p.day).toFixed(1) + "," + y(p.reps).toFixed(1); }).join(" ");
+    if (points.length) svg.appendChild(s("polyline", { points: line, fill: "none", stroke: colour, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    points.forEach(function (p) { svg.appendChild(s("circle", { cx: x(p.day), cy: y(p.reps), r: 3, fill: colour })); });
+    if (points.length) {
+      var first = points[0];
+      svg.appendChild(s("text", { x: x(first.day) - 2, y: Math.min(y(first.reps) + 22, 146), "font-size": 14, fill: "var(--muted)" }, first.reps));
+      if (tx > 110) svg.appendChild(s("text", { x: 0, y: 164, "font-size": 14, fill: "var(--muted)" }, shortDate(path.points[0].date)));
+    }
+    svg.appendChild(s("circle", done ? { cx: tx, cy: ty, r: 5.5, fill: colour } : { cx: tx, cy: ty, r: 5, fill: "var(--bg)", stroke: colour, "stroke-width": 2.5 }));
+    svg.appendChild(s("text", { x: Math.max(14, Math.min(tx, width - 14)), y: ty - 13, "text-anchor": "middle", "font-size": 16, "font-weight": 600, fill: "var(--text)" }, today.reps));
+    var under = dayNumber(item.date) === dayNumber(item.today) ? "Today" : weekday(item.date);
+    svg.appendChild(s("text", { x: Math.max(22, Math.min(tx, width - 22)), y: 164, "text-anchor": "middle", "font-size": 14, fill: "var(--text)" }, under));
+    return svg;
+  }
+
+  var TYPES = { six_count: "Six-count", navy_seal: "Navy seal" };
+  function typeName(type) { return TYPES[type] || "Burpees"; }
+  function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+  function summary(data) {
+    var done = data.sessions.filter(function (e) { return e.status === "done"; }).length, all = data.sessions.length;
+    var line = all > done ? done + " of " + count(all, "session", "sessions") + " done" : done ? count(done, "session", "sessions") + " done" : "Nothing done or queued yet";
+    var streak = data.week.streak_weeks;
+    return streak > 1 ? line + ", " + streak + " full weeks in a row" : line;
+  }
+
+  // One bar per session, as wide as its minutes: filled when done, an outline when queued.
+  // What is left of the target with nothing queued for it stays empty.
+  function sessions(data) {
+    var week = data.week, entries = data.sessions;
+    var minutes = entries.reduce(function (sum, e) { return sum + e.minutes; }, 0);
+    var row = h("div", { class: "segs", role: "list" });
+    // A bar too short for its day goes unlabelled; its name is still read out.
+    function wide(entry) { return entry.minutes / Math.max(minutes, week.minutes_target, 1) >= 0.1; }
+    entries.forEach(function (entry) {
+      var day = entry.date === week.today ? "Today" : weekday(entry.date);
+      var colour = entry.burpee_type === "navy_seal" ? "var(--seal)" : "var(--six)";
+      row.appendChild(h("div", { class: "segcol", role: "listitem", style: "flex-grow:" + Math.max(entry.minutes, 1) + ";--c:" + colour,
+          "aria-label": day + ", " + typeName(entry.burpee_type) + ", " + count(entry.minutes, "minute", "minutes") + ", " + entry.status },
+        h("i", { class: "seg" + (entry.status === "done" ? " done" : "") }),
+        wide(entry) && h("span", { class: "small" }, day),
+        wide(entry) && entries.length <= 5 && h("span", { class: "small mute" }, typeName(entry.burpee_type))));
+    });
+    if (week.minutes_target > minutes) row.appendChild(h("div", { style: "flex-basis:0;flex-grow:" + (week.minutes_target - minutes), "aria-hidden": "true" }));
+    return row;
+  }
+
+  function draw() {
+    var data = state.data;
+    root.textContent = "";
+    if (!data) {
+      root.className = "card" + (state.failed ? "" : " wait");
+      if (state.failed) {
+        root.appendChild(h("p", null, "Couldn't show the week."));
+        root.appendChild(h("button", { class: "text", type: "button", onclick: function () { state.failed = false; draw(); refresh(); } }, "Try again"));
+      } else root.appendChild(h("p", { class: "small mute" }, "Reading the week"));
+      return;
+    }
+
+    var week = data.week, next = data.next;
+    var width = Math.max(240, Math.floor(root.clientWidth - 20));
+    root.className = "card";
+    root.appendChild(h("p", { class: "small mute" }, "This week"));
+    root.appendChild(h("h2", null, week.minutes_done + " of " + week.minutes_target + " min"));
+    root.appendChild(h("p", { class: "mute", style: "margin-top:2px" }, summary(data)));
+    if (data.sessions.length) root.appendChild(sessions(data));
+    var drawn = next && chart(next, width);
+    if (drawn) {
+      root.appendChild(h("p", { class: "small mute", style: "margin-top:22px" }, typeName(next.workout.burpee_type) + ", reps per session"));
+      root.appendChild(drawn);
+    }
+  }
+
+  // Coming back to the chat, the card reads the week again.
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && state.data) refresh(); });
+  window.addEventListener("focus", function () { if (state.data) refresh(); });
+
+  var lastWidth = 0;
+  new ResizeObserver(function () {
+    var box = document.documentElement.getBoundingClientRect();
+    notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
+    if (state.data && Math.abs(root.clientWidth - lastWidth) > 1) { lastWidth = root.clientWidth; draw(); }
+  }).observe(document.documentElement);
+
+  request("ui/initialize", {
+    appInfo: { name: "burpee-week-card", version: "1.0.0" },
+    appCapabilities: {},
+    protocolVersion: "2026-01-26"
+  }).then(function (result) {
+    applyContext(result && result.hostContext);
+    notify("ui/notifications/initialized");
+  }, function () {
+    state.failed = true; draw();
+  });
+})();
+</script>
+</body>
+</html>

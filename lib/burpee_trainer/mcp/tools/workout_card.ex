@@ -203,3 +203,35 @@ defmodule BurpeeTrainer.Mcp.Tools.GetWorkoutCard do
 
   def call(_, _, _), do: {:error, "get_workout_card takes a queue item id"}
 end
+
+defmodule BurpeeTrainer.Mcp.Tools.ShowWeek do
+  @moduledoc """
+  MCP tool: shows the athlete's week as a card in the chat. The card calls it again when it
+  is drawn again, so an old card shows the week as it stands.
+  """
+  @behaviour BurpeeTrainer.Coach.Tool
+  alias BurpeeTrainer.Coach.Tool
+  alias BurpeeTrainer.Mcp.Tools.ShowWorkout
+  alias BurpeeTrainer.Mcp.{WeekCard, WeekCardView}
+
+  def name, do: "show_week"
+
+  def description,
+    do:
+      "Show the athlete their week as a card: minutes done against the target, each " <>
+        "session done and each workout queued for the rest of the week, the streak of " <>
+        "weeks at target, and the path of the next queued workout toward its goal. The " <>
+        "result is drawn for them, so do not repeat it in text; add one sentence at " <>
+        "most. Use it when they ask how the week is going. The same data comes back to " <>
+        "you: sessions are the done ones, then the queued ones, and next is the next " <>
+        "queued workout as show_workout returns it."
+
+  def meta, do: %{"ui" => %{"resourceUri" => WeekCardView.uri()}}
+
+  def schema, do: Tool.object(%{}, [])
+
+  def call(scope, args, _) when is_map(args) and map_size(args) == 0,
+    do: WeekCard.payload(scope, DateTime.utc_now(:second), ShowWorkout.base_url())
+
+  def call(_, _, _), do: {:error, "show_week takes no arguments"}
+end

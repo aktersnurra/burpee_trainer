@@ -100,10 +100,29 @@ would criticise. `queue_workout` takes a `review` (one sentence, checked like a 
 refuses without it. The app stores it with the item (`queue_items.review`), returns it in
 `get_queue` and shows it nowhere.
 
+## The week card
+
+Asked how the week is going, Claude calls `show_week` (no arguments) and the app draws a
+second card, `ui://burpee/week-card`:
+
+- "This week", the minutes done of the target, and one line: sessions done of those done and
+  queued, and the streak when it is two weeks or more;
+- one bar per session, as wide as its minutes and in its type's colour: filled when done, an
+  outline when queued, each with its day and type. Minutes of the target with nothing queued
+  for them stay empty. Past five bars the type is left to the colour, and a bar under a
+  tenth of the row has no label;
+- the next queued workout's path, as its own card draws it, under "Six-count, reps per
+  session". A week with nothing queued, or only a video, has no graph.
+
+The payload (`Mcp.WeekCard`, `build/1` pure): `week` (start, today, minutes done and target,
+streak), `sessions` (done ones, then this week's queued ones by day: status, date, type,
+minutes, queue id) and `next`, the workout card's payload for the next queued workout. The
+card has no actions. Drawn again, it calls `show_week` itself and shows the week as it stands.
+
 ## Not in this spec
 
-The week card and the card that eases off (the beat line over the path) are drawn on the
-canvas and come after this one. A done card seen on a later day is not drawn.
+The card that eases off (the beat line over the path) is drawn on the canvas and comes
+later. A done card seen on a later day is not drawn.
 
 ## To check in the build
 
@@ -113,6 +132,10 @@ canvas and come after this one. A done card seen on a later day is not drawn.
   carries its status.
 
 ## Tests
+
+The week card: a property that its row is what was done, then this week's queued workouts by
+day, never next week's; a tool test that `show_week` returns the owner's week and names its
+card, and that an empty week has no rows.
 
 A property for the payload function: differences against `previous` add up to the change in
 total reps. Folding sets into runs is the card's own drawing and has no test. Tool tests: `show_workout` and `get_workout_card`

@@ -48,7 +48,8 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
   have shown. Fix what does not hold, then give the weakest point that remains as review; \
   queue_workout refuses a workout without one. When they ask what is planned, or after you \
   queue or change a workout in a conversation with them, show it with show_workout instead \
-  of describing it: the card has the numbers, so your message is one sentence of why. The reason appears under the workout: one sentence in the voice above on why this session \
+  of describing it: the card has the numbers, so your message is one sentence of why. When they ask how the week is going, show it with \
+  show_week the same way. The reason appears under the workout: one sentence in the voice above on why this session \
   suits them now; why, not what, since the name, reps and minutes are shown above it.
   """
 

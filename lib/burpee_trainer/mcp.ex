@@ -15,6 +15,7 @@ defmodule BurpeeTrainer.Mcp do
     CoachPrompt,
     FatigueGuide,
     Tools,
+    WeekCardView,
     WorkoutCardView,
     WorkoutFormat
   }
@@ -47,6 +48,7 @@ defmodule BurpeeTrainer.Mcp do
     Tools.SkipQueueItem,
     Tools.ShowWorkout,
     Tools.GetWorkoutCard,
+    Tools.ShowWeek,
     Tools.SetCoachNote
   ]
 
@@ -169,18 +171,27 @@ defmodule BurpeeTrainer.Mcp do
              "name" => "workout-card",
              "title" => "The workout card",
              "mimeType" => WorkoutCardView.mime_type()
+           },
+           %{
+             "uri" => WeekCardView.uri(),
+             "name" => "week-card",
+             "title" => "The week card",
+             "mimeType" => WorkoutCardView.mime_type()
            }
          ]
        }}
 
-  defp dispatch(_scope, "resources/read", %{"uri" => "ui://burpee/workout-card" = uri}, _tools) do
+  defp dispatch(_scope, "resources/read", %{"uri" => "ui://burpee/" <> card = uri}, _tools)
+       when card in ["workout-card", "week-card"] do
+    html = if card == "week-card", do: WeekCardView.html(), else: WorkoutCardView.html()
+
     {:ok,
      %{
        "contents" => [
          %{
            "uri" => uri,
            "mimeType" => WorkoutCardView.mime_type(),
-           "text" => WorkoutCardView.html(),
+           "text" => html,
            "_meta" => %{
              "ui" => %{
                "domain" => WorkoutCardView.domain(BurpeeTrainerWeb.Endpoint.url() <> "/mcp"),
