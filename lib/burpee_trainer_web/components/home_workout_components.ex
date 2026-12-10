@@ -21,8 +21,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   end
 
   @start_choices %{
-    "camera" => {"Camera tracking", "hero-video-camera", "Camera"},
-    "warmup" => {"Warmup", "hero-fire", "Warm-up"}
+    "camera" => {"Camera tracking", "hero-video-camera", "hero-video-camera-solid"},
+    "warmup" => {"Warmup", "hero-fire", "hero-fire-solid"}
   }
 
   attr(:choice, :string, required: true, values: Map.keys(@start_choices))
@@ -31,8 +31,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   # A start toggle beside play or Resume, as the device remembers it (`StartChoices`). The
   # server renders it and leaves it to its hook.
   def start_choice(assigns) do
-    {label, icon, word} = Map.fetch!(@start_choices, assigns.choice)
-    assigns = assign(assigns, label: label, icon: icon, word: word)
+    {label, icon, solid} = Map.fetch!(@start_choices, assigns.choice)
+    assigns = assign(assigns, label: label, icon: icon, solid: solid)
 
     ~H"""
     <button
@@ -46,10 +46,10 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
       title={@label}
       class="home-text-action home-start-choice"
     >
-      <.icon name={@icon} class="size-5" />
-      <%!-- The state in words: the hook flips aria-pressed, the styles show the matching one. --%>
-      <span class="home-start-word" data-when="on">{@word} on</span>
-      <span class="home-start-word" data-when="off">{@word} off</span>
+      <%!-- The state in the icon: the hook flips aria-pressed, the styles show the matching
+           one, solid when on, an outline struck through when off. --%>
+      <span class="home-start-icon" data-when="on"><.icon name={@solid} class="size-6" /></span>
+      <span class="home-start-icon" data-when="off"><.icon name={@icon} class="size-6" /></span>
     </button>
     """
   end

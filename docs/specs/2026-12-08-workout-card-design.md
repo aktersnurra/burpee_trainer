@@ -15,7 +15,7 @@ the chat:
   from the goal's baseline to its target;
 - the reps in each minute of the workout as bars, so the work and the rests show at a glance
   (a set's change from last time is in the open list);
-- centred: the camera and the warm-up as two icon toggles, then the play pill; under them
+- centred: the play pill with the camera toggle on its left and the warm-up on its right; under them
   "All 8 sets", which opens the list below.
 
 The toggles say how play starts the workout: a solid icon is on, an outline struck through
@@ -127,8 +127,9 @@ second card, `ui://burpee/week-card`:
 - the seven days, a letter each with a mark under it in the type's colour: filled is a session
   done, a ring is one queued, a speck is a free day. Today's letter is bold;
 - the next queued workout set as Home sets it, centred: the day ("Today", "From Monday"), the
-  name as the heading, minutes and reps, and the play pill, which opens the runner as the
-  account last started a workout. With nothing queued it says "Nothing planned", or "Done"
+  name as the heading, minutes and reps, and the play pill with the camera toggle on its left and the
+  warm-up on its right, as on the workout card: they start as the account last started a workout and
+  play opens the runner as they stand. With nothing queued it says "Nothing planned", or "Done"
   with the sessions and the streak once the target is met.
 
 Both cards use the app's own pieces (its week bar, heading, play pill and type colours) so
@@ -137,7 +138,7 @@ they read as the app; the font is the host's. What is not planned yet is Claude'
 The payload (`Mcp.WeekCard`, `build/1` pure): `week` (start, today, minutes done and target,
 streak), `sessions` (done ones, then this week's queued ones by day: status, date, type,
 minutes, queue id) and `next`, the workout card's payload for the next queued workout. The
-card's one action is play. Drawn again, it calls `show_week` itself and shows the week as it stands.
+card's actions are play and its two toggles. Drawn again, it calls `show_week` itself and shows the week as it stands.
 
 ## Not in this spec
 

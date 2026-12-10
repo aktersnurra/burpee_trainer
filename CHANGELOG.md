@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11 — Camera and warm-up on the week card; one toggle style
+
+- **Week card**: the camera and warm-up toggles are on the week card too. They start as you last had them, and play opens the workout as they stand.
+- **Play on the centre line**: on both cards play sits under the name with the camera on its left and the warm-up on its right, as on Home. Before, the workout card had both icons on the left and play off centre.
+- **Home's toggles are icons only**: solid when on, a thin outline struck through when off, as on the cards. The words under them ("Camera off", "Warm-up on") are gone.
+
 ## 2026-12-09 — A missed workout stays next
 
 - **Nothing drops off**: a workout you did not do on its day stays next on Home ("From Monday") until you do it, Claude skips it, or the week ends. Before, it vanished from Home the next morning. `/w/today`, the workout card's play button, the week card and Progress follow the same rule.

@@ -37,7 +37,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
 .go{display:inline-flex;align-items:center;justify-content:center;width:112px;height:48px;border-radius:999px;background:var(--inv);color:var(--invt)}
 .go:focus-visible,.pill:focus-visible,.opt:focus-visible{border-radius:22px}
 .start{display:inline-flex;align-items:center;height:48px}
-.start .go{margin-left:8px}
+.start .go{margin:0 12px}
 .opt{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;color:var(--text)}
 .opt[aria-pressed="false"]{color:var(--muted)}
 .opt[aria-pressed="true"] .off,.opt[aria-pressed="false"] .on{display:none}
@@ -493,15 +493,15 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     root.appendChild(h("div", { class: "acts" },
       h("div", { class: "start", role: "group", "aria-label": "Start" },
         state.start && option(OPTIONS[0]),
-        state.start && option(OPTIONS[1]),
-        h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true))),
+        h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true)),
+        state.start && option(OPTIONS[1])),
       h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
         count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14)))));
     if (state.link) root.appendChild(h("a", { class: "text small", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
     root.appendChild(h("div", { id: "all-sets", class: "detail" + (state.open ? " open" : "") }, h("div", { id: "all-sets-body" }, listing(data))));
   }
 
-  // How the workout starts, beside play: the camera and the warm-up, solid when on, an
+  // How the workout starts, either side of play as on Home: the camera and the warm-up, solid when on, an
   // outline struck through when off.
   function option(spec) {
     var on = state.start[spec.choice];
