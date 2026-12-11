@@ -14,6 +14,8 @@ Delete tests that:
 
 The app makes no provider calls, so neither do the tests. Property-based tests cover the pure cores: the rest fitter, Home state, the queue's lifecycle (by example), weekly policy and week window, levels, goals and gauges, fatigue, coach memory batches, insight metrics, the set breakdown, the workout card's payload (`Mcp.WorkoutCard`), and how a longer session's reps scale (`Coach.Endurance`). `PlanCompiler` and `WorkoutRequest` validation are covered by examples.
 
+The camera's rep counter is checked against a reference (`assets/js/hooks/pose_burpee_hsmm_differential_test.mjs`): 1,500 short random recordings, each decoded by the counter and by `pose_burpee_hsmm_reference.mjs`, which tries every phase sequence the model allows and scores it from the model's definition. The counter's phases must be as probable as the best, its reps must be the burpees in those phases, and counting live with a long lag must agree with counting afterwards. It does not cover the live counter at its real lag of four ticks, where deciding early can differ from the best sequence by design; the recorded sessions (item 10 below) cover that.
+
 ## Core flow suite
 
 The full-flow suite has one file for each user-visible behavior below:
