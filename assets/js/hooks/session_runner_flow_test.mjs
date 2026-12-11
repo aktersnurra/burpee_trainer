@@ -60,7 +60,7 @@ class FakeClock {
 }
 
 function statefulIndexedDbHarness() {
-	const names = ["completion_drafts", "pose_trace_chunks", "trace_uploads"];
+	const names = ["completion_drafts", "pose_trace_chunks", "trace_uploads", "trace_next_indexes"];
 	const committed = new Map(names.map((name) => [name, new Map()]));
 	const normalize = (key) => (Array.isArray(key) ? JSON.stringify(key) : key);
 	const keyFor = (name, value) => {

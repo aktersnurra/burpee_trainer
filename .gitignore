@@ -34,6 +34,11 @@ burpee_trainer-*.tar
 # Locally cached pose model assets. Populate with scripts/prepare_pose_assets.sh.
 /priv/static/models/mediapipe_pose/
 
+# The TLA+ tools and TLC's working files. Fetch with `mise run tla-tools` in formal/.
+/formal/.tools/
+/formal/**/states/
+/formal/**/*_TTrace_*
+
 # In case you use Node.js/npm, you want to ignore these.
 npm-debug.log
 /assets/node_modules/

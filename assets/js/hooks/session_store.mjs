@@ -1,12 +1,16 @@
 const DATABASE = "burpee-session-runtime";
-const VERSION = 3;
+const VERSION = 4;
 const DRAFTS = "completion_drafts";
 const CHUNKS = "pose_trace_chunks";
 const UPLOADS = "trace_uploads";
+// The next free chunk index of a workout still being recorded. Uploaded chunks are
+// deleted, so the chunks left on the phone cannot say which indexes were used.
+const NEXT_INDEXES = "trace_next_indexes";
 const SCHEMA = [
   [DRAFTS, ["session_id", "content_hash"]],
   [CHUNKS, ["session_id", "chunk_index"]],
   [UPLOADS, "session_id"],
+  [NEXT_INDEXES, "session_id"],
 ];
 
 export function createSessionStore(engine) {
@@ -58,7 +62,7 @@ export function createSessionStore(engine) {
           payload: { ...chunk.payload, capture_id: captureId },
         };
       }
-      await engine.put(CHUNKS, {
+      await engine.putTraceChunk({
         ...chunk,
         session_id: sessionId,
         client_session_id: clientSessionId,
@@ -240,10 +244,26 @@ function indexedDbEngine(database, keyRanges) {
     all(store) {
       return run(store, "readonly", (objectStore) => objectStore.getAll());
     },
+    putTraceChunk(chunk) {
+      return transact([CHUNKS, NEXT_INDEXES], "readwrite", (transaction) => {
+        transaction.objectStore(CHUNKS).put(chunk);
+        const nextIndexes = transaction.objectStore(NEXT_INDEXES);
+        const known = nextIndexes.get(chunk.session_id);
+        known.onsuccess = () => {
+          if (known.result?.next_chunk_index > chunk.chunk_index) return;
+          nextIndexes.put({ session_id: chunk.session_id, next_chunk_index: chunk.chunk_index + 1 });
+        };
+      });
+    },
+    // Chunks stored before the next index was kept still count.
     nextTraceChunkIndex(sessionId) {
-      return transact(CHUNKS, "readonly", (transaction, complete) => {
-        const request = transaction.objectStore(CHUNKS).openCursor(traceRange(sessionId), "prev");
-        request.onsuccess = () => complete(request.result ? request.result.value.chunk_index + 1 : 0);
+      return transact([CHUNKS, NEXT_INDEXES], "readonly", (transaction, complete) => {
+        const last = transaction.objectStore(CHUNKS).openCursor(traceRange(sessionId), "prev");
+        last.onsuccess = () => {
+          const afterStored = last.result ? last.result.value.chunk_index + 1 : 0;
+          const known = transaction.objectStore(NEXT_INDEXES).get(sessionId);
+          known.onsuccess = () => complete(Math.max(afterStored, known.result?.next_chunk_index ?? 0));
+        };
       });
     },
     countTraceChunks(sessionId) {
@@ -312,23 +332,27 @@ function indexedDbEngine(database, keyRanges) {
       });
     },
     deleteTrace(sessionId) {
-      return transact([CHUNKS, UPLOADS], "readwrite", (transaction) => {
+      return transact([CHUNKS, UPLOADS, NEXT_INDEXES], "readwrite", (transaction) => {
         transaction.objectStore(CHUNKS).delete(traceRange(sessionId));
         transaction.objectStore(UPLOADS).delete(sessionId);
+        transaction.objectStore(NEXT_INDEXES).delete(sessionId);
       });
     },
     discardSession(sessionId, contentHash) {
-      return transact([DRAFTS, CHUNKS, UPLOADS], "readwrite", (transaction) => {
+      return transact([DRAFTS, CHUNKS, UPLOADS, NEXT_INDEXES], "readwrite", (transaction) => {
         transaction.objectStore(DRAFTS).delete([sessionId, contentHash]);
         transaction.objectStore(CHUNKS).delete(traceRange(sessionId));
         transaction.objectStore(UPLOADS).delete(sessionId);
+        transaction.objectStore(NEXT_INDEXES).delete(sessionId);
       });
     },
     finalizeServerCompletion(sessionId, contentHash, clientSessionId) {
-      return transact([DRAFTS, CHUNKS, UPLOADS], "readwrite", (transaction, complete) => {
+      return transact([DRAFTS, CHUNKS, UPLOADS, NEXT_INDEXES], "readwrite", (transaction, complete) => {
         const request = transaction.objectStore(CHUNKS).count(traceRange(sessionId));
         request.onsuccess = () => {
           const traceReady = request.result > 0;
+          // A saved workout records no more; without chunks nothing settles it later.
+          if (!traceReady) transaction.objectStore(NEXT_INDEXES).delete(sessionId);
           if (traceReady) {
             const last = transaction.objectStore(CHUNKS).openCursor(traceRange(sessionId), "prev");
             last.onsuccess = () => {
@@ -345,9 +369,17 @@ function indexedDbEngine(database, keyRanges) {
       });
     },
     settleAcknowledgedFinalUpload(sessionId, acceptedIndexes) {
-      return transact([CHUNKS, UPLOADS], "readwrite", (transaction) => {
+      return transact([CHUNKS, UPLOADS, NEXT_INDEXES], "readwrite", (transaction) => {
         deleteChunkKeys(transaction.objectStore(CHUNKS), sessionId, acceptedIndexes);
-        transaction.objectStore(UPLOADS).delete(sessionId);
+        const uploads = transaction.objectStore(UPLOADS);
+        const queued = uploads.get(sessionId);
+        queued.onsuccess = () => {
+          // Queued means saved. A workout not saved yet may record again, and must
+          // number on from the chunks the server now holds.
+          if (!queued.result) return;
+          uploads.delete(sessionId);
+          transaction.objectStore(NEXT_INDEXES).delete(sessionId);
+        };
       });
     },
   };

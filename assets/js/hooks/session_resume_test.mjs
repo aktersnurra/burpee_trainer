@@ -24,6 +24,9 @@ function memoryEngine() {
     async put(name, value) {
       bucket(name).set(normalize(keyFor(name, value)), structuredClone(value));
     },
+    async putTraceChunk(value) {
+      bucket("pose_trace_chunks").set(normalize(keyFor("pose_trace_chunks", value)), structuredClone(value));
+    },
     async delete(name, key) {
       bucket(name).delete(normalize(key));
     },

@@ -22,6 +22,9 @@ function memoryEngine() {
     async put(name, value) {
       bucket(name).set(normalize(keyFor(name, value)), structuredClone(value));
     },
+    async putTraceChunk(value) {
+      bucket("pose_trace_chunks").set(normalize(keyFor("pose_trace_chunks", value)), structuredClone(value));
+    },
     async delete(name, key) {
       bucket(name).delete(normalize(key));
     },
@@ -130,6 +133,7 @@ function statefulIndexedDbHarness({ failDeleteKey = null } = {}) {
     "completion_drafts",
     "pose_trace_chunks",
     "trace_uploads",
+    "trace_next_indexes",
   ];
   const committed = new Map(storeNames.map((name) => [name, new Map()]));
   const normalize = (key) => (Array.isArray(key) ? JSON.stringify(key) : key);
@@ -413,6 +417,7 @@ test("version 2 purges every version 1 store before recreating session schema", 
       ["completion_drafts", { keyPath: ["session_id", "content_hash"] }],
       ["pose_trace_chunks", { keyPath: ["session_id", "chunk_index"] }],
       ["trace_uploads", { keyPath: "session_id" }],
+      ["trace_next_indexes", { keyPath: "session_id" }],
     ],
   );
 });
@@ -428,6 +433,7 @@ test("a fresh version 2 database creates the session schema", async () => {
       ["completion_drafts", { keyPath: ["session_id", "content_hash"] }],
       ["pose_trace_chunks", { keyPath: ["session_id", "chunk_index"] }],
       ["trace_uploads", { keyPath: "session_id" }],
+      ["trace_next_indexes", { keyPath: "session_id" }],
     ],
   );
 });
@@ -917,6 +923,7 @@ test("a version 2 database with the older client-ID key paths keeps every record
       keys: ['["client-12",0]', "[57,0]", "[57,1]"],
     }],
     ["trace_uploads", { keyPath: "session_id", keys: ["[57]"] }],
+    ["trace_next_indexes", { keyPath: "session_id", keys: [] }],
   ]));
 });
 
@@ -933,6 +940,36 @@ test("a version 2 database already on the current key paths is left as it is", a
 
   await openSessionStore(fake.indexedDB, keyRanges);
 
-  assert.deepEqual([...fake.stores().keys()], ["completion_drafts", "pose_trace_chunks", "trace_uploads"]);
+  assert.deepEqual([...fake.stores().keys()], ["completion_drafts", "pose_trace_chunks", "trace_uploads", "trace_next_indexes"]);
   assert.deepEqual(fake.stores().get("pose_trace_chunks").keys, ["[57,0]"]);
+});
+
+// The uploader deletes chunks the server has; a workout left for Home and resumed records
+// under a new capture. Its chunks must not take the indexes the server already holds: there
+// the first copy of an index wins, and the resend is acknowledged and dropped.
+test("a capture that starts after earlier chunks were uploaded does not reuse their indexes", async () => {
+  const fake = statefulIndexedDbHarness();
+  const store = await openSessionStore(fake.indexedDB, keyRanges);
+  const frame = (tMs) => ({ chunk_index: 0, payload: { samples: [{ tMs }] } });
+  await store.appendTraceChunk(41, "client", frame(10), "first-capture");
+  await store.appendTraceChunk(41, "client", { ...frame(20), chunk_index: 1 }, "first-capture");
+  await store.deleteTraceChunks(41, [0, 1]);
+
+  await store.appendTraceChunk(41, "client", frame(30), "second-capture");
+
+  assert.deepEqual((await traceChunks(store, 41)).map((c) => c.chunk_index), [2]);
+});
+
+// The usual way there: Home uploads everything a started workout has, as its final batch.
+test("a workout not saved yet keeps its next index when its chunks are all uploaded", async () => {
+  const fake = statefulIndexedDbHarness();
+  const store = await openSessionStore(fake.indexedDB, keyRanges);
+  const frame = (index) => ({ chunk_index: index, payload: { samples: [{ tMs: index }] } });
+  await store.appendTraceChunk(41, "client", frame(0), "first-capture");
+  await store.appendTraceChunk(41, "client", frame(1), "first-capture");
+  await store.settleAcknowledgedFinalUpload(41, [0, 1]);
+
+  await store.appendTraceChunk(41, "client", frame(0), "second-capture");
+
+  assert.deepEqual((await traceChunks(store, 41)).map((c) => c.chunk_index), [2]);
 });

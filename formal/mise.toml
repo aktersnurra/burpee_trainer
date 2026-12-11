@@ -1,0 +1,28 @@
+# Java and the TLA+ model checker, for the models in this folder only.
+# After a change: mise trust formal/mise.toml
+
+[tools]
+java = "temurin-21"
+
+[tasks.tla-tools]
+description = "Download the TLA+ tools (TLC) once, into the ignored .tools/"
+run = """
+mkdir -p .tools
+[ -f .tools/tla2tools.jar ] || curl -fsSL -o .tools/tla2tools.jar \
+  https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+echo '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  .tools/tla2tools.jar' | sha256sum -c -
+"""
+
+[tasks.tlc]
+description = "Check the pose trace upload model: the fixed design must pass, the old one must lose a chunk"
+depends = ["tla-tools"]
+dir = "{{config_root}}/pose_trace_upload"
+run = """
+tlc() { java -XX:+UseParallelGC -cp ../.tools/tla2tools.jar tlc2.TLC -metadir "${TMPDIR:-/tmp}/tlc-$1" -config "$1" MC.tla; }
+tlc MC_fixed.cfg
+if tlc MC.cfg > "${TMPDIR:-/tmp}/tlc-old.log" 2>&1; then
+  echo "MC.cfg passed, but it models the index reuse and must fail NoChunkLost"; exit 1
+fi
+grep -q 'Invariant NoChunkLost is violated' "${TMPDIR:-/tmp}/tlc-old.log"
+echo "MC.cfg fails NoChunkLost, as it should"
+"""

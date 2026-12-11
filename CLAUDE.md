@@ -45,6 +45,8 @@
 | `BurpeeTrainerWeb.Components.*` | Shared layout, Home, History, Coach, workout, and session components |
 | `BurpeeTrainerWeb.Router` / `BurpeeTrainerWeb.QueueLinkController` | OIDC, authenticated Home/Progress/session/video, MCP, pose upload, and video stream routes; `/w/today` and `/w/<queue id>` open the runner on a queued workout (`?camera=1&warmup=0` starts it that way; the runner then waits for a tap on play) |
 
+`formal/` holds TLA+ models checked with TLC (`mise run tlc` there); `formal/pose_trace_upload/` models the phone-to-server pose trace upload. A model covers the design, not the code: the JS and controller tests tie the code to it.
+
 ## Data and authentication boundaries
 
 - A completed session keeps an immutable program or video snapshot; later edits or archival do not rewrite History.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-11 — Camera data survives leaving a workout and coming back
+
+- **Pose trace no longer dropped after a resume**: if you left a camera workout for Home and came back to it, the frames recorded after you came back could be lost. Home uploads what the phone has and deletes it, and the phone then numbered new chunks from 0 again; the server already had those numbers, kept its first copy, and the phone deleted the new ones as uploaded. The phone now remembers the next free number per workout (a new store in its local database, version 4).
+- **A model of the upload** (`formal/pose_trace_upload/`): a TLA+ model of recording, leaving, resuming, saving, deleting and lost requests, checked with TLC. It finds this loss in the old numbering and none in the new. `mise run tlc` in `formal/` runs it (Java through mise, pinned in `formal/mise.toml`).
+
 ## 2026-12-11 — A coach's own icon
 
 - **Icon of a second coach**: when an assistant other than Claude connects, the app takes the icon it sends when connecting, or failing that the one its site links to, stores it and shows it on Home's coach link and menu. Before, ChatGPT had a plain mark. It is fetched once, off the request, with OTP's own client (no new dependency); until it is stored the plain mark shows. Claude's mark still ships with the app.
