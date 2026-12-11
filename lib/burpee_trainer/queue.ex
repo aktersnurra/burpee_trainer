@@ -91,8 +91,12 @@ defmodule BurpeeTrainer.Queue do
   end
 
   @doc """
-  Starts a planned item's workout. The item holds the session from here on; saving the
-  session makes the item done (`complete_for_session/1`).
+  Starts a planned item's workout, or resumes the session the item already holds: a
+  second screen or a link opened twice gets the same session. The item holds the session
+  from here on; saving the session makes the item done (`complete_for_session/1`).
+
+  One transaction: the item cannot be skipped or started again between the read and the
+  session being attached to it (`formal/queue`).
   """
   @spec start(Scope.t(), pos_integer(), Ecto.UUID.t()) ::
           {:ok, WorkoutSession.t()} | {:error, Error.t()}
@@ -100,15 +104,37 @@ defmodule BurpeeTrainer.Queue do
       when is_integer(id) and is_binary(client_session_id) do
     owned = from q in __MODULE__, where: q.id == ^id and q.user_id == ^user_id
 
-    with %__MODULE__{status: :planned} = row <- Repo.one(owned),
-         {:ok, session} <- start_workout(scope, workout(row), client_session_id),
-         {1, _} <-
-           Repo.update_all(where(owned, status: :planned), set: [session_id: session.id]) do
-      {:ok, session}
+    Repo.immediate_transaction(fn ->
+      case Repo.one(owned) do
+        %__MODULE__{status: :planned} = row ->
+          held_or_started(scope, owned, row, client_session_id)
+
+        nil ->
+          Repo.rollback(Error.new(:item_not_found, %{id: id}))
+
+        _not_planned ->
+          Repo.rollback(Error.new(:item_not_planned, %{id: id}))
+      end
+    end)
+  end
+
+  defp held_or_started(scope, owned, row, client_session_id) do
+    with :none <- held_session(scope, row),
+         {:ok, session} <- start_workout(scope, workout(row), client_session_id) do
+      {1, _} = Repo.update_all(owned, set: [session_id: session.id])
+      session
     else
-      nil -> {:error, Error.new(:item_not_found, %{id: id})}
-      {:error, _} -> {:error, Error.new(:workout_unavailable, %{id: id})}
-      _not_planned -> {:error, Error.new(:item_not_planned, %{id: id})}
+      {:held, session} -> session
+      {:error, _} -> Repo.rollback(Error.new(:workout_unavailable, %{id: row.id}))
+    end
+  end
+
+  defp held_session(_scope, %__MODULE__{session_id: nil}), do: :none
+
+  defp held_session(scope, %__MODULE__{session_id: session_id}) do
+    case Workouts.resume_session(scope, session_id) do
+      {:ok, session} -> {:held, session}
+      {:error, _} -> :none
     end
   end
 

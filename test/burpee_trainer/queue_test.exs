@@ -94,6 +94,28 @@ defmodule BurpeeTrainer.QueueTest do
     assert [%Item{status: :planned}] = Queue.planned_from(scope, @today)
   end
 
+  # A second screen that has not seen the first start yet, or a link opened twice
+  # (formal/queue): a second session would leave the first one stray, and saving the
+  # first would leave the item planned.
+  test "starting an item again resumes the session it holds", %{scope: scope, plan: plan} do
+    {:ok, item} = Queue.schedule(scope, coach_draft(plan, @today))
+    {:ok, first} = Queue.start(scope, item.id, Ecto.UUID.generate())
+
+    assert {:ok, again} = Queue.start(scope, item.id, Ecto.UUID.generate())
+    assert again.id == first.id
+
+    {:ok, _} =
+      BurpeeTrainer.Workouts.complete_session(
+        scope,
+        first.id,
+        %{"burpee_count_actual" => 100, "duration_sec_actual" => 1200},
+        :timed
+      )
+
+    assert Queue.planned_from(scope, @today) == []
+    assert BurpeeTrainer.Workouts.current_started_session(scope) == nil
+  end
+
   test "a skipped item cannot be started, nor another user's", %{scope: scope, plan: plan} do
     {:ok, item} = Queue.schedule(scope, coach_draft(plan, @today))
 

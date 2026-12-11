@@ -22,7 +22,7 @@ tlc() { ( cd "$1" && java -XX:+UseParallelGC -cp ../.tools/tla2tools.jar tlc2.TL
 must_fail() {
   log="${TMPDIR:-/tmp}/tlc-$1-$2.log"
   if tlc "$1" "$2" > "$log" 2>&1; then echo "$1/$2 passed, but must fail: $3"; exit 1; fi
-  grep -q "$3" "$log" || { echo "$1/$2 failed, but not with: $3"; exit 1; }
+  grep -Eq "$3" "$log" || { echo "$1/$2 failed, but not with: $3"; exit 1; }
   echo "$1/$2 fails as recorded: $3"
 }
 tlc pose_trace_upload MC_fixed.cfg
@@ -30,4 +30,6 @@ must_fail pose_trace_upload MC.cfg 'Invariant NoChunkLost is violated'
 tlc session_save MC_fixed.cfg
 must_fail session_save MC.cfg 'Temporal properties were violated'
 must_fail session_save MC_late.cfg 'Invariant StoredIsShown is violated'
+tlc queue MC_fixed.cfg
+must_fail queue MC.cfg 'Invariant (DoneIsNotOffered|NoStraySession|OneSessionPerItem) is violated'
 """
