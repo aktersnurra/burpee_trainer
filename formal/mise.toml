@@ -14,15 +14,20 @@ echo '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  .tools/t
 """
 
 [tasks.tlc]
-description = "Check the pose trace upload model: the fixed design must pass, the old one must lose a chunk"
+description = "Check every model: the design in the code must pass, the one it replaced must fail as recorded"
 depends = ["tla-tools"]
-dir = "{{config_root}}/pose_trace_upload"
 run = """
-tlc() { java -XX:+UseParallelGC -cp ../.tools/tla2tools.jar tlc2.TLC -metadir "${TMPDIR:-/tmp}/tlc-$1" -config "$1" MC.tla; }
-tlc MC_fixed.cfg
-if tlc MC.cfg > "${TMPDIR:-/tmp}/tlc-old.log" 2>&1; then
-  echo "MC.cfg passed, but it models the index reuse and must fail NoChunkLost"; exit 1
-fi
-grep -q 'Invariant NoChunkLost is violated' "${TMPDIR:-/tmp}/tlc-old.log"
-echo "MC.cfg fails NoChunkLost, as it should"
+set -e
+tlc() { ( cd "$1" && java -XX:+UseParallelGC -cp ../.tools/tla2tools.jar tlc2.TLC -metadir "${TMPDIR:-/tmp}/tlc-$1-$2" -config "$2" MC.tla ); }
+must_fail() {
+  log="${TMPDIR:-/tmp}/tlc-$1-$2.log"
+  if tlc "$1" "$2" > "$log" 2>&1; then echo "$1/$2 passed, but must fail: $3"; exit 1; fi
+  grep -q "$3" "$log" || { echo "$1/$2 failed, but not with: $3"; exit 1; }
+  echo "$1/$2 fails as recorded: $3"
+}
+tlc pose_trace_upload MC_fixed.cfg
+must_fail pose_trace_upload MC.cfg 'Invariant NoChunkLost is violated'
+tlc session_save MC_fixed.cfg
+must_fail session_save MC.cfg 'Temporal properties were violated'
+must_fail session_save MC_late.cfg 'Invariant StoredIsShown is violated'
 """

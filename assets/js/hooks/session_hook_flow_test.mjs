@@ -3343,6 +3343,68 @@ test("disconnected Save disables completion controls while retaining the local d
 	ctx.destroyed();
 });
 
+// LiveView sends nothing without a connection and answers nothing after one drops; a Save
+// left waiting would keep its button disabled until a reload (formal/session_save).
+test("a Save tapped without a connection is sent once the connection is back", () => {
+	const ctx = mountedFlowHarness({
+		openSessionStore: async () => ({ loadDraft: async () => null }),
+	});
+	prepareSaveReview(ctx);
+	const pushes = [];
+	ctx.pushEvent = (name, payload) => pushes.push([name, payload]);
+	const saveButton = ctx.el.querySelector("#session-save-btn");
+
+	ctx.disconnected();
+	submitCompletion(ctx);
+
+	assert.deepEqual(pushes, []);
+	assert.equal(saveButton.hasAttribute("disabled"), false);
+
+	ctx.reconnected();
+
+	assert.deepEqual(pushes.map(([name]) => name), ["save_session"]);
+	assert.equal(saveButton.hasAttribute("disabled"), true);
+	ctx.destroyed();
+});
+
+test("a Save whose answer was lost with the connection is sent again", () => {
+	const ctx = mountedFlowHarness({
+		openSessionStore: async () => ({ loadDraft: async () => null }),
+	});
+	prepareSaveReview(ctx);
+	const pushes = [];
+	ctx.pushEvent = (name, payload) => pushes.push([name, payload]);
+	const saveButton = ctx.el.querySelector("#session-save-btn");
+
+	submitCompletion(ctx);
+	ctx.disconnected();
+
+	assert.equal(saveButton.hasAttribute("disabled"), false);
+
+	ctx.reconnected();
+
+	assert.equal(pushes.length, 2);
+	assert.deepEqual(pushes[1], pushes[0]);
+	ctx.destroyed();
+});
+
+test("a result changed while a Save waits for the connection is not sent unasked", () => {
+	const ctx = mountedFlowHarness({
+		openSessionStore: async () => ({ loadDraft: async () => null }),
+	});
+	prepareSaveReview(ctx);
+	const pushes = [];
+	ctx.pushEvent = (name, payload) => pushes.push([name, payload]);
+
+	ctx.disconnected();
+	submitCompletion(ctx);
+	ctx.editCompletion({ burpeeCountActual: 3 });
+	ctx.reconnected();
+
+	assert.deepEqual(pushes, []);
+	ctx.destroyed();
+});
+
 test("successful Save keeps the real completion panel accessible while every local finalization step is pending", async () => {
 	for (const pendingStep of [
 		"open",

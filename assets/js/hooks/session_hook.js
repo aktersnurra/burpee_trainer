@@ -610,6 +610,11 @@ const SessionHook = {
       return;
     }
 
+    if (this.connectionLost) {
+      this.saveWaitsForConnection();
+      return;
+    }
+
     const submittedFacts = structuredClone(this.flow.completion);
     this.pendingServerCompletionFacts = submittedFacts;
 
@@ -626,6 +631,36 @@ const SessionHook = {
         retryable: true,
       });
     }
+  },
+
+  // LiveView sends nothing without a connection, and a request under way when one drops
+  // is never answered. Neither may leave Save waiting: it is sent again on reconnect.
+  saveWaitsForConnection() {
+    this.pendingServerCompletionFacts = null;
+    this.saveUnanswered = true;
+    this.handleSaveFailure({
+      status: "error",
+      message: "Not saved yet. It saves when the connection is back.",
+      retryable: true,
+    });
+  },
+
+  disconnected() {
+    this.connectionLost = true;
+    if (
+      this.flow.mode === "completion_review" &&
+      this.flow.saveStatus === "saving" &&
+      !this.serverCompletion
+    ) {
+      this.saveWaitsForConnection();
+    }
+  },
+
+  reconnected() {
+    this.connectionLost = false;
+    if (!this.saveUnanswered) return;
+    this.saveUnanswered = false;
+    this.saveCompletion();
   },
 
   handleSaveReply(reply, generation, acknowledgedFacts) {
@@ -845,6 +880,8 @@ const SessionHook = {
       }
       return;
     }
+    // A changed result is saved when the athlete asks again, not by an earlier tap.
+    this.saveUnanswered = false;
     this.dispatchFlow({ type: "COMPLETION_EDITED", changes });
     this.queueCompletionDraft();
     this.renderer.renderCompletion(this.flow.completion);
