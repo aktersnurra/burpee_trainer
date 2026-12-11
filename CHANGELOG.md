@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11 — A coach's own icon
+
+- **Icon of a second coach**: when an assistant other than Claude connects, the app takes the icon it sends when connecting, or failing that the one its site links to, stores it and shows it on Home's coach link and menu. Before, ChatGPT had a plain mark. It is fetched once, off the request, with OTP's own client (no new dependency); until it is stored the plain mark shows. Claude's mark still ships with the app.
+
 ## 2026-12-11 — Camera and warm-up on the week card; one toggle style
 
 - **Week card**: the camera and warm-up toggles are on the week card too. They start as you last had them, and play opens the workout as they stand.

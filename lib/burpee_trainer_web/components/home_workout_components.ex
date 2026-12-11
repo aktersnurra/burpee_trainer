@@ -467,7 +467,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
   attr(:provider, :atom, required: true)
 
-  # Claude has its mark; another coach has a plain glyph until its own is added.
+  # Claude's mark ships with the app; another coach's is the one stored when it connected
+  # (`CoachIconController` serves it, or a plain mark until there is one).
   defp coach_icon(%{provider: :claude} = assigns) do
     ~H"""
     <img
@@ -482,9 +483,13 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
   defp coach_icon(assigns) do
     ~H"""
-    <span class="home-agent-icon home-agent-icon-small home-agent-glyph" aria-hidden="true">
-      <.icon name="hero-chat-bubble-oval-left-mini" class="size-3.5" />
-    </span>
+    <img
+      src={~p"/coach-icons/#{@provider}"}
+      alt=""
+      width="20"
+      height="20"
+      class="home-agent-icon home-agent-icon-small"
+    />
     """
   end
 

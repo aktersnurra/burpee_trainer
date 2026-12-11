@@ -28,7 +28,7 @@ defmodule BurpeeTrainer.MixProject do
   def application do
     [
       mod: {BurpeeTrainer.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications: [:logger, :runtime_tools, :inets, :ssl, :public_key]
     ]
   end
 

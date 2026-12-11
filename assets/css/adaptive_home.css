@@ -1058,7 +1058,6 @@ a.home-text-action:focus-visible { outline: 2px solid var(--focus); outline-offs
 @media (prefers-reduced-motion: reduce) { .home-ask-agent { transition: none; } .home-ask-agent:active { transform: none; } }
 .home-agent-icon { width: 24px; height: 24px; border-radius: 6px; }
 /* A coach without its own mark: a plain glyph on ink. */
-.home-agent-glyph { display: inline-grid; place-items: center; background: var(--ink); color: var(--color-base-100); }
 /* The default coach's link, and beside it the arrow that opens the choice of coach. */
 .home-coach { position: relative; display: inline-flex; align-items: center; }
 .home-coach-more { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-left: -12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }

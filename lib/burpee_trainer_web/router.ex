@@ -84,6 +84,8 @@ defmodule BurpeeTrainerWeb.Router do
     get("/w/today", QueueLinkController, :today)
     get("/w/:id", QueueLinkController, :show)
 
+    get("/coach-icons/:provider", CoachIconController, :show)
+
     # The device's start choices ride in the session so Home renders its toggles as they are.
     live_session :authed,
       on_mount: [{BurpeeTrainerWeb.Auth, :require_authenticated_user}],

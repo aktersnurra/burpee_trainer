@@ -58,3 +58,6 @@ config :burpee_trainer, :oidc,
 # `backoff_type` is `stop` — so against an unreachable issuer it would
 # terminate and take the supervision tree with it.
 config :burpee_trainer, :oidc_start_worker, false
+
+# A coach's icon is fetched in the test's own process, from the web the test sets up.
+config :burpee_trainer, coach_icon_fetch: :sync, coach_icon_http: BurpeeTrainer.TestIconHttp

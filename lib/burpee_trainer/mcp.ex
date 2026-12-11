@@ -82,10 +82,11 @@ defmodule BurpeeTrainer.Mcp do
   defp dispatch(scope, "initialize", params, _tools) do
     requested = params["protocolVersion"]
 
-    # The assistant that connects is offered on Home as a coach.
-    with %{"name" => name} <- params["clientInfo"],
+    # The assistant that connects is offered on Home as a coach, under its own icon.
+    with %{"name" => name} = client <- params["clientInfo"],
          {:ok, provider} <- Provider.from_client_name(name) do
       :ok = BurpeeTrainer.Accounts.note_coach(scope, provider)
+      :ok = BurpeeTrainer.Coach.Icons.ensure_later(provider, client["icons"])
     end
 
     {:ok,

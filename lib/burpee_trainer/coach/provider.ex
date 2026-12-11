@@ -15,6 +15,11 @@ defmodule BurpeeTrainer.Coach.Provider do
   def name(:claude), do: "Claude"
   def name(:chatgpt), do: "ChatGPT"
 
+  @doc "The provider's site, whose page links to its icon."
+  @spec site(t()) :: String.t()
+  def site(:claude), do: "https://claude.ai/"
+  def site(:chatgpt), do: "https://chatgpt.com/"
+
   @doc "A stored or submitted provider, checked against the known ones."
   @spec parse(term()) :: {:ok, t()} | :error
   def parse(raw) when is_binary(raw) do
