@@ -66,21 +66,14 @@ defmodule BurpeeTrainerWeb.HomeLiveDayBoundaryTest do
     assert socket.assigns.slot == nil
     assert socket.assigns.home_next == nil
     assert socket.assigns.home_day_timer == nil
-    assert present?(socket, "#home-progress-unavailable")
-    assert present?(socket, "#home-history-toggle")
+    assert present?(socket, "#nav-progress")
+    assert present?(socket, "#nav-workouts[disabled]")
     assert present?(socket, "a#home-reload[href='/']")
-    refute present?(socket, "#home-week-track, #home-action")
+    refute present?(socket, "#home-week-progress, #home-action")
     {:noreply, opened} = workspace_screen(socket, :history)
     assert present?(opened, "#home-history-error")
 
-    assert present?(
-             opened,
-             "#home-history-close[aria-label='Back to Home'][phx-click=close_history]"
-           )
-
-    refute present?(opened, "#home-history-toggle, #home-state-content")
-    {:noreply, closing} = HomeLive.handle_event("close_history", %{}, opened)
-    {:noreply, closed} = workspace_screen(%{closing | redirected: nil}, :home)
+    {:noreply, closed} = workspace_screen(opened, :home)
     refute closed.assigns.history_open?
     assert closed.assigns.home_error == socket.assigns.home_error
     assert counts() == counts

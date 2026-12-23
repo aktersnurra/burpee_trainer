@@ -2,7 +2,6 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
   @moduledoc "Progress: twelve weeks on one chart, a session opened from its point, and deleting it."
 
   use BurpeeTrainerWeb, :html
-  import Phoenix.LiveView
 
   alias BurpeeTrainer.{Goals, History, Workouts}
   alias BurpeeTrainerWeb.{HomeHistoryComponents, HomeWorkoutComponents}
@@ -23,6 +22,7 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
       history_error: nil,
       history_empty?: true,
       history_points: %{six_count: [], navy_seal: []},
+      history_shown: [:six_count, :navy_seal],
       history_available?: false,
       history_gauges: gauges_none()
     )
@@ -43,13 +43,6 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
     |> load_history(now)
   end
 
-  def handle_event("close_history", _, socket) do
-    {:noreply,
-     socket
-     |> assign(history_selected_session: nil, history_confirm_delete?: false)
-     |> push_patch(to: ~p"/")}
-  end
-
   # A point opens its session under the chart; the same point, or the session, closes it.
   def handle_event("history_session", %{"id" => raw}, socket) when is_binary(raw) do
     with {id, ""} when id > 0 <- Integer.parse(raw),
@@ -62,6 +55,21 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
     else
       _ -> {:noreply, socket}
     end
+  end
+
+  # A tap on a type above the chart hides its line or brings it back; hiding the only one
+  # shown shows both.
+  def handle_event("history_toggle_type", %{"type" => raw}, socket) do
+    shown = socket.assigns.history_shown
+
+    shown =
+      case Enum.find([:six_count, :navy_seal], &(Atom.to_string(&1) == raw)) do
+        nil -> shown
+        type when shown == [type] -> [:six_count, :navy_seal]
+        type -> if type in shown, do: shown -- [type], else: [type | shown]
+      end
+
+    {:noreply, assign(socket, history_shown: shown)}
   end
 
   def handle_event("history_close_session", _, socket),
@@ -193,57 +201,34 @@ defmodule BurpeeTrainerWeb.HistoryScreen do
     ~H"""
     <main
       id="history-page"
-      class="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 sm:py-16"
+      class="page"
       phx-window-keydown={
-        cond do
-          is_nil(@history_selected_session) -> "close_history"
-          @history_confirm_delete? -> "history_cancel_delete"
-          true -> "history_close_session"
-        end
+        @history_selected_session &&
+          if(@history_confirm_delete?, do: "history_cancel_delete", else: "history_close_session")
       }
-      phx-key="Escape"
+      phx-key={@history_selected_session && "Escape"}
     >
-      <div class="adaptive-home">
-        <%!-- The week's progress stays on top of every screen; here it leads back Home. --%>
-        <div id="history-progress" class="relative min-h-11">
-          <HomeWorkoutComponents.week_progress :if={@slot} slot={@slot} />
-          <button
-            id="home-history-close"
-            type="button"
-            data-vt="back"
-            class="absolute inset-0 min-h-11 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4"
-            phx-click="close_history"
-            aria-label="Back to Home"
-          >
-            <span class="sr-only">Back to Home</span>
-          </button>
-        </div>
-        <%!-- What the coach left: this week, its note, and the goals it proposed. --%>
-        <BurpeeTrainerWeb.HomeCoachComponents.panel
-          current_scope={@current_scope}
-          coach_week={@coach_week}
-          progress_summary={@progress_summary}
-          coach_status={@coach_status}
-          coach_goals={@streams.coach_goals}
-        />
-        <HomeHistoryComponents.panel
-          current_scope={@current_scope}
-          current_level={@current_level}
-          progress_summary={@progress_summary}
-          history_streak={@history_streak}
-          history_error={@history_error}
-          history_available?={@history_available?}
-          history_empty?={@history_empty?}
-          history_grid_weeks={@history_grid_weeks}
-          flame_arrival={@flame_arrival}
-          history_weeks={@history_weeks}
-          history_points={@history_points}
-          history_snapshot_now={@history_snapshot_now}
-          history_gauges={@history_gauges}
-          history_selected_session={@history_selected_session}
-          history_confirm_delete?={@history_confirm_delete?}
-        />
-      </div>
+      <HomeWorkoutComponents.week_progress :if={@slot} slot={@slot} days={@home_facts.days} />
+      <HomeHistoryComponents.panel
+        current_scope={@current_scope}
+        current_level={@current_level}
+        progress_summary={@progress_summary}
+        coach_goals={@streams.coach_goals}
+        coach_status={@coach_status}
+        history_streak={@history_streak}
+        history_error={@history_error}
+        history_available?={@history_available?}
+        history_empty?={@history_empty?}
+        history_grid_weeks={@history_grid_weeks}
+        flame_arrival={@flame_arrival}
+        history_weeks={@history_weeks}
+        history_points={@history_points}
+        history_shown={@history_shown}
+        history_snapshot_now={@history_snapshot_now}
+        history_gauges={@history_gauges}
+        history_selected_session={@history_selected_session}
+        history_confirm_delete?={@history_confirm_delete?}
+      />
     </main>
     """
   end

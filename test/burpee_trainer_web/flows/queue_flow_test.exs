@@ -42,12 +42,12 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     refute result["isError"]
   end
 
-  test "an empty queue is the library; what Claude queues shows on an open Home with its reason, Swap and Edit",
+  test "an empty queue is the library; what Claude queues shows on an open Home with its reason, and the coach is asked about it",
        %{conn: conn, scope: scope, plan: plan, today: today} do
     {:ok, home, _} = live(conn, ~p"/")
     # Nothing planned: Home offers the library, which opens in the drawer.
-    assert has_element?(home, "#home-page[data-home-state=library] #home-library")
-    home |> element("#home-library") |> render_click()
+    assert has_element?(home, "#home-page[data-home-state=library]")
+    home |> element("#home-choose") |> render_click()
     assert has_element?(home, "#home-alternatives-panel:not([hidden]) #home-alternatives")
 
     assert has_element?(home, "#home-alternative-plan-#{plan.id}-select")
@@ -59,11 +59,10 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     assert has_element?(home, "#home-queue-agent", "Claude")
     assert has_element?(home, "#home-queue-reason", "Shorter sets after a tough week.")
     assert has_element?(home, "#home-next-day", "Today")
-    assert has_element?(home, "#home-swap[aria-label]")
 
     assert has_element?(
              home,
-             ~s(#home-edit[aria-label][href^="https://claude.ai/new?q=Edit+the+burpee+workout+queued+for+today"])
+             ~s(#nav-coach[href^="https://claude.ai/new?q=Edit+the+burpee+workout+queued+for+today"])
            )
   end
 
@@ -95,11 +94,11 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
 
     assert has_element?(
              home,
-             ~s(#home-ask-agent[href*="session+#{session.id}"]),
-             "Ask Claude how it went"
+             ~s(#nav-coach[href*="session+#{session.id}"]),
+             "How today went"
            )
 
-    assert has_element?(home, "#home-done-next", "Tomorrow, #{plan.name}")
+    assert has_element?(home, "#home-done-next", "Next is #{plan.name} tomorrow")
     refute has_element?(home, "#home-action")
   end
 
@@ -123,7 +122,7 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
 
     {:ok, home, _} = live(conn, ~p"/")
 
-    assert has_element?(home, "#home-done-next", "Tomorrow")
+    assert has_element?(home, "#home-done-next", "tomorrow")
   end
 
   test "the agent's links open the runner: today's item, an item by id, and a session in progress",

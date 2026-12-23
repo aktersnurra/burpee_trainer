@@ -23,7 +23,6 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     video = video_fixture(%{burpee_count: 10, duration_sec: 120})
     queue_fixture(user)
     {:ok, view, _} = live(conn, ~p"/")
-    view |> element("#home-summary") |> render_click()
     rows = Repo.all(WorkoutPlan)
     sessions = Workouts.list_sessions(Scope.for_user(user))
 
@@ -39,8 +38,8 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
       for _ <- 1..2 do
         roundtrip(view)
         assert has_element?(view, row)
-        assert workspace(view) == before
-        assert has_element?(view, "#home-expansion[data-open=true]")
+        # Leaving a screen puts the library away; everything else is as it was.
+        assert workspace(view) == %{before | chooser_open?: false}
         assert Repo.all(WorkoutPlan) == rows
         assert Workouts.list_sessions(Scope.for_user(user)) == sessions
         assert Memory.list(Scope.for_user(user)) == []
@@ -82,7 +81,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert has_element?(view, "#home-done-today")
     delete_completion(view, saved)
     close_history(view)
-    assert has_element?(view, "#home-page[data-home-state=library] #home-library")
+    assert has_element?(view, "#home-page[data-home-state=library]")
     assert Workouts.list_sessions(Scope.for_user(user)) == []
   end
 

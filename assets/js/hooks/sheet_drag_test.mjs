@@ -9,7 +9,7 @@ test("a drag closes the sheet when pulled a quarter of its height or flicked, el
 	assert.equal(dragOutcome({ dy: -40, ms: 50, height: 700 }), "stay");
 });
 
-function fixture({ phone = true, scrollTop = 0 } = {}) {
+function fixture({ scrollTop = 0 } = {}) {
 	const handlers = new Map();
 	const clicks = [];
 	const el = {
@@ -24,9 +24,8 @@ function fixture({ phone = true, scrollTop = 0 } = {}) {
 	const doc = {
 		querySelector: (s) => (s === "#close" ? { click: () => clicks.push(s) } : s === "#scrim" ? scrim : null),
 	};
-	const win = { matchMedia: () => ({ matches: phone }) };
 	let t = 0;
-	const drag = createSheetDrag({ el, win, doc, now: () => t });
+	const drag = createSheetDrag({ el, doc, now: () => t });
 	drag.mount();
 	const fire = (name, y, prevented = []) =>
 		handlers.get(name).fn({
@@ -37,7 +36,7 @@ function fixture({ phone = true, scrollTop = 0 } = {}) {
 	return { el, scrim, clicks, handlers, fire, drag, tick: (ms) => (t += ms) };
 }
 
-test("on a phone the sheet follows the finger down and closes through its own close button", () => {
+test("the sheet follows the finger down and closes through its own close button", () => {
 	const f = fixture();
 	assert.equal(f.handlers.get("touchmove").opts.passive, false);
 	const prevented = [];
@@ -56,7 +55,7 @@ test("on a phone the sheet follows the finger down and closes through its own cl
 	assert.equal(f.scrim.style.opacity, "");
 });
 
-test("a short slow pull settles back; a scroll up, a scrolled list and a wide screen are left alone", () => {
+test("a short slow pull settles back; a scroll up and a scrolled list are left alone", () => {
 	const short = fixture();
 	short.fire("touchstart", 100);
 	short.fire("touchmove", 140);
@@ -65,13 +64,12 @@ test("a short slow pull settles back; a scroll up, a scrolled list and a wide sc
 	assert.deepEqual(short.clicks, []);
 	assert.equal(short.el.style.transform, "");
 
-	for (const f of [fixture({ scrollTop: 40 }), fixture({ phone: false })]) {
-		f.fire("touchstart", 100);
-		f.fire("touchmove", 400);
-		f.fire("touchend", 400);
-		assert.equal(f.el.style.transform, undefined);
-		assert.deepEqual(f.clicks, []);
-	}
+	const scrolled = fixture({ scrollTop: 40 });
+	scrolled.fire("touchstart", 100);
+	scrolled.fire("touchmove", 400);
+	scrolled.fire("touchend", 400);
+	assert.equal(scrolled.el.style.transform, undefined);
+	assert.deepEqual(scrolled.clicks, []);
 
 	const up = fixture();
 	const prevented = [];

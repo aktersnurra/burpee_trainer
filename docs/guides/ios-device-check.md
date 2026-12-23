@@ -1,4 +1,4 @@
-# iPhone check: the keyboard dock and the swipes
+# iPhone check: the bar, the keyboard dock and iOS gestures
 
 Chromium cannot show what iOS does with the keyboard or its own gestures, so these are checked on
 a phone. Add the app to the Home Screen first (Safari, Share, Add to Home Screen; remove and re-add
@@ -20,19 +20,24 @@ not in Safari, as the keyboard behaves differently in each. Do it once in each.
 - [ ] Rotating the phone and rotating back leaves the box where it should be.
 - [ ] In Safari with its bottom bar visible, the box still clears the bar.
 
-## The swipes
+## The bar and the runner
 
-- [ ] Swipe right from the middle of the screen opens the swap list; swipe left closes it.
-- [ ] Swipe right from the very left edge: note what happens. If iOS goes back instead, the swap
-      list needs a start point away from the edge.
-- [ ] Swap, Edit and New sit along the bottom edge clear of the home indicator, and a tap on each
-      opens the drawer, Edit or New.
+- [ ] The bar clears the home indicator, and every icon can be hit with a thumb.
+- [ ] A tap on play, then five seconds without touching: the workout starts and the count-in is
+      heard. Again with a second tap on play.
+- [ ] A tap outside the bar, and locking the phone, both stop the countdown.
+- [ ] A swipe back from the runner drops the ink into the bar once, with no second slide by iOS.
+- [ ] A long press on the coach (with two connected) opens the menu, not the link's own preview.
+- [ ] The library pulls down with the finger from the top of its list, on Home and on Progress.
+
+## Steppers
+
 - [ ] In New, holding + or − keeps stepping without selecting text or opening a callout, and stops
       at the value's limit.
 
 ## Taps
 
 - [ ] Every button can be hit with a thumb without a miss (Run, the suggested asks, the round buttons).
-- [ ] The camera toggle beside Home's play is off and disabled when the camera is unavailable.
+- [ ] The camera toggle beside the bar's play is off and disabled when the camera is unavailable.
 
 Report what failed with the iOS version and whether it was the Home Screen app or Safari.

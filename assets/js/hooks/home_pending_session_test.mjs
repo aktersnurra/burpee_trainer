@@ -10,8 +10,11 @@ function mount(loadDraft) {
     dataset: { sessionId: "23", contentHash: "plan-hash" },
     querySelector(selector) {
       if (selector === "#home-session-state") return label;
-      if (selector === "#home-resume-action-label") return actionLabel;
       throw new Error(`Unexpected selector ${selector}`);
+    },
+    // Resume sits in the bar, outside the session's own section.
+    ownerDocument: {
+      querySelector: (selector) => (selector === "#home-resume-action-label" ? actionLabel : null),
     },
   };
   const hook = { ...HomePendingSession, el, openStore: async () => ({ loadDraft }) };

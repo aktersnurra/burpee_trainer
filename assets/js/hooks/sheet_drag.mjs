@@ -1,10 +1,9 @@
-// A bottom sheet that follows the finger down, as iOS sheets do. On a phone the drawer is a sheet
-// (`max-width: 600px`); a downward drag that starts with its list at the top moves the sheet with
-// the finger, and on release it either closes (far enough, or flicked) or settles back. Closing
-// clicks the sheet's own close button (`data-close`), so it closes exactly as a tap would; its
-// scrim (`data-backdrop`) fades as it goes. The drawer and the coach's memory are such sheets.
+// A bottom sheet that follows the finger down, as iOS sheets do: a downward drag that starts with
+// its list at the top moves the sheet with the finger, and on release it either closes (far
+// enough, or flicked) or settles back. Closing clicks the sheet's own close button
+// (`data-close`), so it closes exactly as a tap would; its scrim (`data-backdrop`) fades as it
+// goes. The library is such a sheet.
 
-export const PHONE = "(max-width: 600px)";
 // Movement before a stroke counts as a drag rather than a tap or a scroll.
 export const DRAG_START_PX = 6;
 // Released past this share of its height, or flicked faster than this, the sheet closes.
@@ -17,11 +16,10 @@ export function dragOutcome({ dy, ms, height }) {
 	return dy / Math.max(ms, 1) >= CLOSE_PX_PER_MS ? "close" : "stay";
 }
 
-export function createSheetDrag({ el, win, doc, now = Date.now }) {
+export function createSheetDrag({ el, doc, now = Date.now }) {
 	let start = null;
 	let dragging = false;
 
-	const phone = () => Boolean(win.matchMedia?.(PHONE)?.matches);
 	const backdrop = () => doc.querySelector(el.dataset.backdrop);
 
 	const follow = (dy) => {
@@ -44,7 +42,7 @@ export function createSheetDrag({ el, win, doc, now = Date.now }) {
 	const onStart = (event) => {
 		start = null;
 		dragging = false;
-		if (!phone() || event.touches.length !== 1 || el.scrollTop > 0) return;
+		if (event.touches.length !== 1 || el.scrollTop > 0) return;
 		start = { y: event.touches[0].clientY, at: now() };
 	};
 
@@ -89,7 +87,7 @@ export function createSheetDrag({ el, win, doc, now = Date.now }) {
 
 export default {
 	mounted() {
-		this.drag = createSheetDrag({ el: this.el, win: window, doc: document });
+		this.drag = createSheetDrag({ el: this.el, doc: document });
 		this.drag.mount();
 	},
 	destroyed() {

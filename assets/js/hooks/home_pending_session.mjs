@@ -26,7 +26,7 @@ const HomePendingSession = {
         this.el.querySelector("#home-session-state").textContent = draft
           ? "Session ready to log"
           : "In progress";
-        this.el.querySelector("#home-resume-action-label").textContent = draft
+        this.el.ownerDocument.querySelector("#home-resume-action-label").textContent = draft
           ? "Review & save"
           : "Resume";
       })

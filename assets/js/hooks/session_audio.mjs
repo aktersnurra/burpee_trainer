@@ -1,5 +1,16 @@
 const PACE_PITCH = { steady: 1, ahead: 1.26, behind: 0.75 };
 
+const createContext = () => new (window.AudioContext || window.webkitAudioContext)();
+
+// iOS lets sound start only from a tap, and the runner can open seconds after the tap on play.
+// The tap makes the context and starts it here; the next SessionAudio plays through it.
+let primed = null;
+
+export function primeAudio() {
+	primed ??= createContext();
+	if (primed.state === "suspended") primed.resume().catch(() => {});
+}
+
 export class SessionAudio {
 	constructor() {
 		this.ctx = null;
@@ -9,8 +20,8 @@ export class SessionAudio {
 
 	context() {
 		if (!this.ctx) {
-			const AudioContext = window.AudioContext || window.webkitAudioContext;
-			this.ctx = new AudioContext();
+			this.ctx = primed ?? createContext();
+			primed = null;
 		}
 		return this.ctx;
 	}

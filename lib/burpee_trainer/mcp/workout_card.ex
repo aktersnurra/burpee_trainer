@@ -15,7 +15,7 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
   alias BurpeeTrainer.Queue
   alias BurpeeTrainer.Queue.Item
   alias BurpeeTrainer.{Repo, UserTime, Workouts}
-  alias BurpeeTrainer.Workouts.{WorkoutPlan, WorkoutSession}
+  alias BurpeeTrainer.Workouts.{Shape, WorkoutPlan, WorkoutSession}
 
   # Without a goal the path looks back this far.
   @lookback_days 56
@@ -101,7 +101,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
         "burpee_type" => definition["burpee_type"],
         "duration_sec" => definition["target_duration_sec"],
         "reps" => sets |> Enum.map(& &1["reps"]) |> Enum.sum(),
-        "sets" => Enum.zip_with(sets, was, &Map.put(&1, "was", &2))
+        "sets" => Enum.zip_with(sets, was, &Map.put(&1, "was", &2)),
+        "lines" => definition |> Shape.lines() |> Enum.map(&encode_line/1)
       },
       "previous" => previous && encode_previous(previous),
       "path" => %{
@@ -115,6 +116,15 @@ defmodule BurpeeTrainer.Mcp.WorkoutCard do
       "start" => facts.start
     }
   end
+
+  # The sets as Home writes them, equal neighbours on one line.
+  defp encode_line(line),
+    do: %{
+      "count" => line.count,
+      "sets" => Shape.sets_label(line),
+      "every" => Shape.every_label(line),
+      "rest" => line.rest_sec && Shape.clock(line.rest_sec)
+    }
 
   defp status({:done, _session_id}), do: "done"
   defp status(status), do: Atom.to_string(status)

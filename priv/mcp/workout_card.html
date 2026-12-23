@@ -17,52 +17,49 @@ button:active,a:active{transform:scale(.97);transition-duration:60ms}
 button:disabled{cursor:default;opacity:.5;transform:none}
 .card{display:flex;flex-direction:column;align-items:flex-start;font-variant-numeric:tabular-nums;padding:2px 10px 4px;overflow:hidden;max-width:480px;box-sizing:border-box}
 .card.wait{min-height:320px}
-.small{font-size:14px;line-height:1.4}
 .mute{color:var(--muted)}
-h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.9px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
+.top{position:relative;width:100%}
+h2{margin:2px 0 4px;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
 .inert h2{color:var(--muted)}
 .inert.done h2{color:var(--text)}
-.head{width:100%;margin-top:6px;text-align:center}
-.head .meta{margin-top:8px}
-.status{display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;margin-top:6px}
-svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
-.pace{width:100%;margin-top:14px}
-.bars{display:flex;align-items:flex-end;gap:2px;height:44px}
-.bars span{flex:1;min-width:0;border-radius:2px 2px 0 0;background:var(--text);opacity:.82}
-.axis{display:flex;justify-content:space-between;margin-top:4px;font-variant-numeric:tabular-nums}
-.acts{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;margin-top:22px}
-.more{display:inline-flex;align-items:center;gap:6px;height:44px;color:var(--muted)}
+.total{display:flex;align-items:center;gap:4px;text-align:left;color:var(--muted)}
+button.total:active{transform:none}
+button.total::after{content:"";position:absolute;inset:-6px -10px;border-radius:10px}
+button.total:focus-visible{outline:none}
+button.total:focus-visible::after{outline:2px solid var(--ring);outline-offset:-2px}
 .chev{display:grid;transition:transform .3s cubic-bezier(.22,1,.36,1)}
 [aria-expanded="true"] .chev{transform:rotate(180deg)}
+.status{display:flex;align-items:center;gap:6px}
+svg.path{display:block;margin-top:20px;font-family:inherit;overflow:visible}
 .go{display:inline-flex;align-items:center;justify-content:center;width:112px;height:48px;border-radius:999px;background:var(--inv);color:var(--invt)}
 .go:focus-visible,.pill:focus-visible,.opt:focus-visible{border-radius:22px}
-.start{display:inline-flex;align-items:center;height:48px}
-.start .go{margin:0 12px}
+.start{display:flex;align-items:center;height:48px;margin:20px 0 4px -11px}
+.start .go{margin:0 8px}
+.start .go:first-child{margin-left:11px}
 .opt{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;color:var(--text)}
 .opt[aria-pressed="false"]{color:var(--muted)}
 .opt[aria-pressed="true"] .off,.opt[aria-pressed="false"] .on{display:none}
 .detail{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;width:100%;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1),opacity .2s ease,visibility 0s linear .3s}
 .detail.open{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1),opacity .25s ease .05s,visibility 0s}
 .detail>div{min-height:0;overflow:hidden;padding:0 10px;margin:0 -10px}
-.list{width:100%;display:flex;flex-direction:column}
-.lrow{display:grid;grid-template-columns:44px 1fr 72px 72px;align-items:center;width:100%;height:44px;padding:0 10px;margin:0 -10px;box-sizing:content-box;border-radius:10px;text-align:left}
-.runs .lrow{grid-template-columns:64px 1fr 72px 72px}
-.lrow.head{height:28px}
-.lrow>span:nth-child(n+3){text-align:right}
-.lrow[aria-pressed="true"]{background:var(--fill);font-weight:600}
+.why{margin-top:16px;text-wrap:pretty}
+.list{display:flex;flex-direction:column;margin-top:8px}
+.lrow{display:grid;grid-template-columns:90px 1fr 1fr;align-items:center;width:100%;min-height:44px;padding:0 10px;margin:0 -10px;box-sizing:content-box;border-radius:10px;text-align:left;color:var(--muted)}
+.compared .lrow{grid-template-columns:136px 1fr 1fr}
+.lrow b{font-weight:600;color:var(--text)}
+.lrow[aria-pressed="true"]{background:var(--fill)}
 .lrow:focus-visible{outline-offset:-2px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.lrow .was{margin-left:6px;font-weight:400}
-.under{padding:2px 0 14px}
+.sr{position:absolute;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.under{padding:6px 0 14px}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .pill{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:10px 16px;border-radius:22px;background:var(--fill);text-align:left}
 .text{display:inline-flex;align-items:center;height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
-@media (hover:hover){.go:hover{opacity:.86}.opt:hover{background:var(--fill)}.more:hover{color:var(--text)}.pill:not(:disabled):hover{background:var(--line)}}
+@media (hover:hover){.go:hover{opacity:.86}.opt:hover{background:var(--fill)}button.total:hover{color:var(--text)}.pill:not(:disabled):hover{background:var(--line)}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
 </head>
 <body>
-<section id="card" class="card wait" aria-label="Workout"><p class="small mute">Reading the workout</p></section>
+<section id="card" class="card wait" aria-label="Workout"><p class="mute">Reading the workout</p></section>
 <p id="status" class="sr" role="status"></p>
 <script>
 (function () {
@@ -83,7 +80,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     });
   }
 
-  var state = { data: null, id: null, open: false, picked: null, opened: {}, sent: null, failed: false, link: false, start: null };
+  var state = { data: null, id: null, open: false, picked: null, sent: null, failed: false, link: false, start: null };
   var root = document.getElementById("card");
   var status = document.getElementById("status");
   function announce(text) { status.textContent = text; }
@@ -200,7 +197,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
         return said(why || "The card could not read that workout; it shows what it showed.", true);
       }
       var data = result.structuredContent;
-      state.picked = null; state.opened = {}; state.sent = null;
+      state.picked = null; state.sent = null;
       show(data);
       announce("The card now shows " + data.workout.name + ".");
       return said("The card now shows queue item " + data.item.id + " (" + data.workout.name + ").");
@@ -265,26 +262,26 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     var whole = Math.round(seconds);
     return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
   }
-  function minutes(seconds) { return Math.round(seconds / 6) / 10 + " min"; }
-  function signed(n) { return (n > 0 ? "+" : "−") + Math.abs(n); }
+  function minutes(seconds) { return Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : ""); }
+  var TYPES = { six_count: "six-count", navy_seal: "Navy SEAL" };
+  function counted(reps, workout) { return reps + " " + (TYPES[workout.burpee_type] || "burpees"); }
 
   // A workout not done on its day stays the plan until its week ends, as on Home.
   function isLive(item) { return item.status === "planned" && dayNumber(item.date) >= dayNumber(item.week_start || item.today); }
 
-  function statusLine(item) {
+  function statusLine(item, workout) {
     if (item.status === "done")
-      return h("p", { class: "status small" }, icon(CHECK, 14), "Done" + (item.done_reps === null ? "" : ", " + item.done_reps + " reps"));
-    if (item.status === "planned") return h("p", { class: "status small mute" }, "Not done");
-    return h("p", { class: "status small mute" }, "No longer planned");
+      return h("p", { class: "status" }, icon(CHECK, 16), "Done" + (item.done_reps === null ? "" : ", " + counted(item.done_reps, workout)));
+    return h("p", { class: "mute" }, item.status === "planned" ? "Not done" : "No longer planned");
   }
 
   function subtitle(data, live) {
     var workout = data.workout, previous = data.previous;
     if (data.item.status === "done") return minutes(workout.duration_sec);
-    var line = minutes(workout.duration_sec) + " · " + workout.reps + " reps";
+    var line = minutes(workout.duration_sec) + ", " + counted(workout.reps, workout);
     var before = previous && (previous.planned_reps === null ? previous.reps : previous.planned_reps);
     if (live && typeof before === "number" && before !== workout.reps)
-      line += (workout.reps > before ? " · up from " : " · down from ") + before;
+      line += (workout.reps > before ? ", up from " : ", down from ") + before;
     return line;
   }
 
@@ -314,10 +311,10 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
       svg.appendChild(s("line", { x1: gx0, y1: gy0, x2: gx1, y2: gy1, stroke: "var(--muted)", "stroke-width": 1.5, "stroke-dasharray": "1 6", "stroke-linecap": "round" }));
       svg.appendChild(s("circle", { cx: gx1, cy: gy1, r: 3.5, fill: "var(--muted)" }));
       // Beside today's own number the goal's goes under its dot, so the two never touch.
-      svg.appendChild(s("text", { x: Math.min(gx1 + 4, width), y: gx1 - tx < 48 ? gy1 + 22 : gy1 - 12, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, goal.to.reps));
+      svg.appendChild(s("text", { x: Math.min(gx1 + 4, width), y: gx1 - tx < 48 ? gy1 + 22 : gy1 - 12, "text-anchor": "end", "font-size": 16, fill: "var(--muted)" }, goal.to.reps));
       var mx = tx + (gx1 - tx) * 0.5, my = gy0 + (gy1 - gy0) * ((mx - gx0) / ((gx1 - gx0) || 1));
-      if (gx1 - tx > 150) svg.appendChild(s("text", { x: mx, y: my + 22, "text-anchor": "middle", "font-size": 14, fill: "var(--muted)" }, "the plan"));
-      if (width - tx > 110) svg.appendChild(s("text", { x: width, y: 164, "text-anchor": "end", "font-size": 14, fill: "var(--muted)" }, shortDate(goal.to.date)));
+      if (gx1 - tx > 150) svg.appendChild(s("text", { x: mx, y: my + 22, "text-anchor": "middle", "font-size": 16, fill: "var(--muted)" }, "the plan"));
+      if (width - tx > 110) svg.appendChild(s("text", { x: width, y: 164, "text-anchor": "end", "font-size": 16, fill: "var(--muted)" }, shortDate(goal.to.date)));
     }
 
     var line = points.concat([today]).map(function (p) { return x(p.day).toFixed(1) + "," + y(p.reps).toFixed(1); }).join(" ");
@@ -325,66 +322,41 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     points.forEach(function (p) { svg.appendChild(s("circle", { cx: x(p.day), cy: y(p.reps), r: 3, fill: colour })); });
     if (points.length) {
       var first = points[0];
-      svg.appendChild(s("text", { x: x(first.day) - 2, y: Math.min(y(first.reps) + 22, 146), "font-size": 14, fill: "var(--muted)" }, first.reps));
-      if (tx > 110) svg.appendChild(s("text", { x: 0, y: 164, "font-size": 14, fill: "var(--muted)" }, shortDate(path.points[0].date)));
+      svg.appendChild(s("text", { x: x(first.day) - 2, y: Math.min(y(first.reps) + 22, 146), "font-size": 16, fill: "var(--muted)" }, first.reps));
+      if (tx > 110) svg.appendChild(s("text", { x: 0, y: 164, "font-size": 16, fill: "var(--muted)" }, shortDate(path.points[0].date)));
     }
     svg.appendChild(s("circle", done ? { cx: tx, cy: ty, r: 5.5, fill: colour } : { cx: tx, cy: ty, r: 5, fill: "var(--bg)", stroke: colour, "stroke-width": 2.5 }));
     svg.appendChild(s("text", { x: Math.max(14, Math.min(tx, width - 14)), y: ty - 13, "text-anchor": "middle", "font-size": 16, "font-weight": 600, fill: "var(--text)" }, today.reps));
     var under = dayNumber(item.date) === dayNumber(item.today) ? "Today" : weekday(item.date);
-    svg.appendChild(s("text", { x: Math.max(22, Math.min(tx, width - 22)), y: 164, "text-anchor": "middle", "font-size": 14, fill: "var(--text)" }, under));
+    svg.appendChild(s("text", { x: Math.max(22, Math.min(tx, width - 22)), y: 164, "text-anchor": "middle", "font-size": 16, fill: "var(--text)" }, under));
     return svg;
   }
 
-  // Reps in each minute of the workout, as bars: where the work sits and where the rests are.
-  function minuteReps(sets) {
-    var bins = [], at = 0;
-    sets.forEach(function (set) {
-      var end = at + set.work_sec, rate = set.work_sec > 0 ? set.reps / set.work_sec : 0;
-      for (var t = at; t < end;) {
-        var bin = Math.floor(t / 60), until = Math.min(end, (bin + 1) * 60);
-        bins[bin] = (bins[bin] || 0) + rate * (until - t);
-        t = until;
-      }
-      at = end + (set.rest_sec || 0);
-    });
-    for (var i = 0, n = Math.max(bins.length, Math.ceil(at / 60)); i < n; i++) bins[i] = bins[i] || 0;
-    return bins;
-  }
-  function pace(sets) {
-    var bins = minuteReps(sets), peak = Math.max.apply(null, bins.concat([1]));
-    var bars = h("div", { class: "bars" });
-    bins.forEach(function (reps) {
-      bars.appendChild(h("span", { style: "height:" + Math.max(reps > 0 ? 6 : 2, Math.round(reps / peak * 100)) + "%" }));
-    });
-    return h("div", {
-      class: "pace",
-      role: "img",
-      "aria-label": "Reps in each minute: " + bins.map(function (reps) { return Math.round(reps); }).join(", ")
-    }, bars, h("p", { class: "small mute axis" }, h("span", null, "Reps per minute, up to " + Math.round(peak)), h("span", null, bins.length + " min")));
-  }
   function changed(set) { return typeof set.was === "number" && set.was !== set.reps; }
 
-  // A long session shows equal neighbours as one row; a tap opens it.
-  function groups(sets) {
-    if (sets.length <= 8) return sets.map(function (set, i) { return [i]; });
-    var out = [];
-    sets.forEach(function (set, i) {
-      var run = out[out.length - 1], last = run && sets[run[run.length - 1]];
-      if (last && last.reps === set.reps && last.work_sec === set.work_sec && last.rest_sec === set.rest_sec && last.was === set.was) run.push(i);
-      else out.push([i]);
+  // The workout's lines, each with the sets it stands for: their numbers and what they were last time.
+  function lines(workout) {
+    var from = 0;
+    return workout.lines.map(function (line) {
+      var sets = workout.sets.slice(from, from + line.count), first = from + 1;
+      from += line.count;
+      var was = sets.map(function (set) { return set.was; }), low = Math.min.apply(null, was), high = Math.max.apply(null, was);
+      return {
+        first: first, last: from, sets: line.sets, every: "every " + line.every,
+        rest: line.rest === null ? "" : line.rest === "0:00" ? "no rest" : line.rest + " rest",
+        was: sets.some(changed) ? "was " + (low === high ? low : low + "–" + high) : null
+      };
     });
-    return out;
   }
+  function setNames(line) { return line.first === line.last ? "Set " + line.first : "Sets " + line.first + " to " + line.last; }
 
-  function coachFor(data, number) {
-    var entries = (data.coach && data.coach.sets) || [];
-    for (var i = 0; i < entries.length; i++) if (entries[i].set === number) return entries[i];
-    return null;
+  function coachFor(data, line) {
+    return ((data.coach && data.coach.sets) || []).filter(function (entry) { return entry.set >= line.first && entry.set <= line.last; });
   }
 
   // Once a suggestion is sent the card's pills are spent: Claude answers with a new card.
   function pills(texts, key) {
-    if (state.sent !== null) return state.sent === key ? h("p", { class: "small mute", style: "margin-top:8px" }, "Sent to Claude. The answer is below.") : null;
+    if (state.sent !== null) return state.sent === key ? h("p", { class: "mute", style: "margin-top:8px" }, "Sent to Claude. The answer is below.") : null;
     if (!texts || !texts.length) return null;
     var box = h("div", { class: "pills" });
     texts.forEach(function (text, i) {
@@ -393,46 +365,33 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     return box;
   }
 
-  function row(data, index) {
-    var set = data.workout.sets[index], number = index + 1, pressed = state.picked === number;
-    var label = "Set " + number + ", " + set.reps + " reps" + (changed(set) ? ", was " + set.was : "") + ", work " + clock(set.work_sec) + ", rest " + (set.rest_sec === null ? "none" : clock(set.rest_sec));
-    return h("button", { class: "lrow", type: "button", "data-key": "set:" + number, "aria-pressed": String(pressed), "aria-label": label, onclick: function () { pick(pressed ? null : number); } },
-      h("span", { class: pressed ? "" : "mute" }, number),
-      h("span", { style: "font-weight:" + (changed(set) || pressed ? 600 : 400) }, set.reps, changed(set) && h("span", { class: "small mute was" }, "was " + set.was)),
-      h("span", null, clock(set.work_sec)),
-      h("span", null, clock(set.rest_sec)));
-  }
-
-  function runRow(data, run) {
-    var set = data.workout.sets[run[0]], name = (run[0] + 1) + "–" + (run[run.length - 1] + 1);
-    var label = "Sets " + (run[0] + 1) + " to " + (run[run.length - 1] + 1) + ", " + set.reps + " reps each" + (changed(set) ? ", was " + set.was : "") + ", work " + clock(set.work_sec) + ", rest " + (set.rest_sec === null ? "none" : clock(set.rest_sec)) + ". Opens the sets.";
-    return h("button", { class: "lrow", type: "button", "data-key": "set:" + (run[0] + 1), "aria-label": label, onclick: function () { state.opened[run[0]] = true; renderList(); } },
-      h("span", { class: "mute" }, name),
-      h("span", { style: "font-weight:" + (changed(set) ? 600 : 400) }, set.reps, changed(set) && h("span", { class: "small mute was" }, "was " + set.was)),
-      h("span", null, clock(set.work_sec)),
-      h("span", null, clock(set.rest_sec)));
+  function row(line) {
+    var pressed = state.picked === line.first;
+    var label = [setNames(line), line.sets.replace("×", "times") + " reps", line.was, line.every, line.rest].filter(Boolean).join(", ");
+    return h("button", { class: "lrow", type: "button", "data-key": "set:" + line.first, "aria-pressed": String(pressed), "aria-label": label, onclick: function () { pick(pressed ? null : line); } },
+      h("span", null, h("b", null, line.sets), line.was && " " + line.was),
+      h("span", null, line.every),
+      h("span", null, line.rest));
   }
 
   function listing(data) {
-    var runs = groups(data.workout.sets), folded = runs.some(function (run) { return run.length > 1; });
-    var list = h("div", { class: "list" + (folded ? " runs" : "") },
-      h("div", { class: "lrow head small mute", "aria-hidden": "true" }, h("span", null, "Set"), h("span", null, "Reps"), h("span", null, "Work"), h("span", null, "Rest")));
-    runs.forEach(function (run) {
-      if (run.length > 1 && !state.opened[run[0]]) { list.appendChild(runRow(data, run)); return; }
-      run.forEach(function (index) {
-        list.appendChild(row(data, index));
-        if (state.picked !== index + 1) return;
-        var coach = coachFor(data, index + 1);
-        list.appendChild(h("div", { class: "under" },
-          h("p", { class: "small mute", style: "margin-top:6px" }, coach ? coach.why : "Set " + (index + 1) + " is selected. Tell Claude what to change."),
-          coach && pills(coach.suggestions, "set" + (index + 1))));
+    var all = lines(data.workout), coach = data.coach;
+    var list = h("div", { class: "list" + (all.some(function (line) { return line.was; }) ? " compared" : "") });
+    all.forEach(function (line) {
+      list.appendChild(row(line));
+      if (state.picked !== line.first) return;
+      var words = coachFor(data, line), under = h("div", { class: "under" });
+      if (!words.length) under.appendChild(h("p", null, setNames(line) + (line.first === line.last ? " is" : " are") + " selected. Tell Claude what to change."));
+      words.forEach(function (entry) {
+        under.appendChild(h("p", null, (line.first === line.last ? "" : "Set " + entry.set + ": ") + entry.why));
+        var offered = pills(entry.suggestions, "set" + entry.set);
+        if (offered) under.appendChild(offered);
       });
+      list.appendChild(under);
     });
-    var coach = data.coach;
-    return h("div", { style: "padding-bottom:20px" },
-      h("p", { class: "small mute", style: "margin:2px 0 6px" }, folded ? "Sets that are the same are shown together. Tap a row to open it." : "Tap a set to change just that one."),
+    return h("div", null,
+      coach && h("p", { class: "why" }, coach.why),
       list,
-      coach && h("p", { class: "small mute", style: "margin-top:14px" }, coach.why),
       coach && pills(coach.suggestions, "workout"));
   }
 
@@ -453,8 +412,7 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
 
   function toggle() {
     state.open = !state.open;
-    if (!state.open) { state.opened = {}; }
-    var detail = document.getElementById("all-sets"), button = root.querySelector(".more");
+    var detail = document.getElementById("all-sets"), button = root.querySelector("button.total");
     detail.classList.toggle("open", state.open);
     button.setAttribute("aria-expanded", String(state.open));
     if (state.open) renderList();
@@ -470,8 +428,8 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
       if (state.failed) {
         root.appendChild(h("p", null, "Couldn't show the workout."));
         if (state.id !== null) root.appendChild(h("button", { class: "text", type: "button", "data-key": "retry", onclick: function () { state.failed = false; render(); refresh(); } }, "Try again"));
-        else root.appendChild(h("p", { class: "small mute", style: "margin-top:4px" }, "Ask Claude to show it again."));
-      } else root.appendChild(h("p", { class: "small mute" }, "Reading the workout"));
+        else root.appendChild(h("p", { class: "mute", style: "margin-top:4px" }, "Ask Claude to show it again."));
+      } else root.appendChild(h("p", { class: "mute" }, "Reading the workout"));
       return;
     }
 
@@ -479,26 +437,24 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
     var width = Math.max(240, Math.floor(root.clientWidth - 20));
     root.className = "card" + (live ? "" : " inert") + (done ? " done" : "");
     root.setAttribute("aria-label", dayLabel(item) + ": " + workout.name);
-    // The head is Home's: the day, the name as the heading, minutes and reps, centred.
-    root.appendChild(h("div", { class: "head" },
+    // The head is Home's: the day, the name, and the minutes and burpees, which open the sets.
+    root.appendChild(h("div", { class: "top" },
       h("p", { class: "mute" }, dayLabel(item)),
       h("h2", null, workout.name),
-      h("p", { class: "meta mute" }, subtitle(data, live)),
-      !live && statusLine(item)));
+      live
+        ? h("button", { class: "total", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
+            subtitle(data, live), h("span", { class: "chev" }, icon(CHEVRON, 14)))
+        : h("p", { class: "total" }, subtitle(data, live)),
+      !live && statusLine(item, workout)));
+    if (live) root.appendChild(h("div", { id: "all-sets", class: "detail" + (state.open ? " open" : "") }, h("div", { id: "all-sets-body" }, listing(data))));
     if (live || done) { var drawn = chart(data, width); if (drawn) root.appendChild(drawn); }
     if (!live) return;
 
-    var count = workout.sets.length;
-    root.appendChild(pace(workout.sets));
-    root.appendChild(h("div", { class: "acts" },
-      h("div", { class: "start", role: "group", "aria-label": "Start" },
-        state.start && option(OPTIONS[0]),
-        h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true)),
-        state.start && option(OPTIONS[1])),
-      h("button", { class: "more", type: "button", "data-key": "more", "aria-expanded": String(state.open), "aria-controls": "all-sets", onclick: toggle },
-        count === 1 ? "The set" : "All " + count + " sets", h("span", { class: "chev" }, icon(CHEVRON, 14)))));
-    if (state.link) root.appendChild(h("a", { class: "text small", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
-    root.appendChild(h("div", { id: "all-sets", class: "detail" + (state.open ? " open" : "") }, h("div", { id: "all-sets-body" }, listing(data))));
+    root.appendChild(h("div", { class: "start", role: "group", "aria-label": "Start" },
+      state.start && option(OPTIONS[0]),
+      h("a", { class: "go", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "go", "aria-label": "Start " + workout.name, onclick: start }, icon(PLAY, 16, true)),
+      state.start && option(OPTIONS[1])));
+    if (state.link) root.appendChild(h("a", { class: "text", href: startUrl(), target: "_blank", rel: "noopener", "data-key": "link" }, "Open the workout"));
   }
 
   // How the workout starts, either side of play as on Home: the camera and the warm-up, solid when on, an
@@ -549,15 +505,13 @@ svg.path{display:block;margin-top:16px;font-family:inherit;overflow:visible}
       .catch(function () { state.sent = null; renderList(); announce("Couldn't send. Nothing changed."); });
   }
 
-  // Tells Claude which set is selected, so "make this one easier" needs no set number.
-  function pick(number) {
-    state.picked = number;
+  // Tells Claude which sets are selected, so "make these easier" needs no set number.
+  function pick(line) {
+    state.picked = line && line.first;
     renderList();
     var data = state.data, text = "No set is selected on the workout card.";
-    if (number !== null) {
-      var set = data.workout.sets[number - 1];
-      text = "On the card for queue item " + data.item.id + " (" + data.workout.name + "), the athlete selected set " + number + ": " + set.reps + " reps" + (changed(set) ? ", was " + set.was : "") + ".";
-    }
+    if (line) text = "On the card for queue item " + data.item.id + " (" + data.workout.name + "), the athlete selected " +
+      setNames(line).toLowerCase() + ": " + [line.sets + " reps", line.was].filter(Boolean).join(", ") + ".";
     request("ui/update-model-context", { content: [{ type: "text", text: text }] }).catch(function () {});
   }
 

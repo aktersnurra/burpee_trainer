@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-23 — A bar on every screen, and the workout as words
+
+- **The bar**: home, workouts, play, progress and your coach sit at the foot of Home and Progress, always in the same place. Swap, Edit, Library and the links to Claude that moved around Home are gone, and so are the sideways swipes.
+- **Play counts five seconds**: a tap floods the bar with ink and brings out the camera and the warm-up. Leave it and the workout starts as you last had them; tap play again to start now; tap an option and the five seconds start over; tap outside the bar to stop. The ink then rises into the runner, and falls back into the bar when you leave it.
+- **One way to write a workout**: name, "20 min, 135 six-count", why Claude chose it, and the sets as lines ("9 × 15, every 5 s, 1:06 rest"), equal sets together and uneven ones a line each. No boxes, two sizes of type, one left edge.
+- **The week**: a letter a day with a tick or the minutes planned, and "0 of 80 min".
+- **The library** opens from Progress too, and after training: pick another workout and it is ready to start.
+- **Progress**: your level and streak, Claude's look back, a line for how far each burpee type has come toward its goal, then the graph (tap a type's name to hide its line) and the days you trained.
+- **Claude's note** is no longer on Home. Its look back heads Progress; the note shows there when there is no look back.
+- **Removing a workout** from the library is Claude's to do: ask it to archive the workout. The trash in the list is gone.
+- **The cards in Claude** match: the week row, the same lines of sets (tap one to say what to change), "135 six-count", left-aligned. The reps-per-minute bars are gone.
+
 ## 2026-12-11 — Camera data survives leaving a workout and coming back
 
 - **Pose trace no longer dropped after a resume**: if you left a camera workout for Home and came back to it, the frames recorded after you came back could be lost. Home uploads what the phone has and deletes it, and the phone then numbered new chunks from 0 again; the server already had those numbers, kept its first copy, and the phone deleted the new ones as uploaded. The phone now remembers the next free number per workout (a new store in its local database, version 4).

@@ -45,14 +45,14 @@ defmodule BurpeeTrainerWeb.HistorySnapshotTest do
 
     assert has_element?(
              view,
-             "#home-history-inspect-#{session.id} .home-history-session-name",
+             "#home-history-session-#{session.id}",
              "Legacy ladder snapshot"
            )
 
     # The row carries the actual reps; sessions no longer open onto the plan.
     assert has_element?(
              view,
-             "#home-history-inspect-#{session.id} .home-history-session-reps",
+             "#home-history-session-#{session.id}",
              "38"
            )
 
@@ -93,19 +93,19 @@ defmodule BurpeeTrainerWeb.HistorySnapshotTest do
 
     assert has_element?(
              view,
-             "#home-history-inspect-#{session.id} .home-history-session-name",
+             "#home-history-session-#{session.id}",
              "Uncounted follow-along"
            )
 
     assert has_element?(
              view,
-             "#home-history-inspect-#{session.id} .home-history-session-reps",
+             "#home-history-session-#{session.id}",
              "27"
            )
 
     assert has_element?(
              view,
-             "#home-history-inspect-#{session.id} .home-history-session-time",
+             "#home-history-session-#{session.id}",
              "15:12"
            )
 

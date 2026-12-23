@@ -10,13 +10,11 @@ defmodule BurpeeTrainerWeb.HomeChooserTest do
     {:ok, conn: init_test_session(conn, %{user_id: user.id}), user: user, plan: plan}
   end
 
-  test "malformed plan ids do not crash selection or archival", %{conn: conn, plan: plan} do
+  test "malformed plan ids do not crash selection", %{conn: conn, plan: plan} do
     view = home_view(conn, plan)
 
-    for event <- ["select_alternative", "delete_workout"] do
-      render_click(view, event, %{"id" => "not_a_number", "kind" => "plan"})
-      assert has_element?(view, "#home-summary")
-    end
+    render_click(view, "select_alternative", %{"id" => "not_a_number", "kind" => "plan"})
+    assert has_element?(view, "#home-workout-name")
   end
 
   defp home_view(conn, plan) do

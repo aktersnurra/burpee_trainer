@@ -10,14 +10,13 @@
 
 - **Restraint first.** If something can be removed, remove it. Every element must earn its place.
 - **Show what is needed, reveal the rest when asked.** A screen starts with the one thing to do;
-  what it can also do waits until the athlete asks. Swap, Edit and New are three quiet icons, a
-  tap each; a swipe right is the shortcut to Swap. Hiding a control is only right when asking is
-  cheap and findable, and never worth an extra tap on a way the athlete takes every week.
+  what it can also do waits until the athlete asks. The way to every other screen is the bar at
+  the foot, in the same place always.
 - **For someone who knows it.** The athlete knows the app: no hint lines, no canned replies (the
   coach's suggestions under a proposal are its guesses about this workout, not boilerplate),
   no subtitles that explain a choice, and no number said twice on one screen. Density beats
-  explanation: a workout's structure reads as one plain sentence (`5 sets of 3 · 4:30 rest`;
-  `One rep every 27 s, all the way` when it has no rest).
+  explanation: a workout's sets read as lines of a small table (`9 × 15`, `every 5 s`, `1:06 rest`),
+  equal sets joined, uneven ones a line each.
 - **Hierarchy through scale and weight**, not color and decoration.
 - **Warm light, always.** Quiet stone carries the app; there is no dark mode.
 - **A colour means one thing.** Ink and greys carry the app; the few colours (2) each say one
@@ -101,10 +100,9 @@ nothing else; a new hex in a rule is a bug.
 --ink-soft:   #55534c   a title under the pointer
 --muted:      #696b65   secondary text, labels, icons at rest
 --line:       #d6d7d0   every hairline: rows, tables, the drawer's edge, tabs at rest
---fill:       base-300  quiet buttons: steppers, suggestions, start choices that are on
---fill-hover: #e6e3db   a quiet button under the pointer
+--fill:       #e6e3db   quiet buttons: steppers, suggestions
+--fill-hover: #dedbd2   a quiet button under the pointer
 --focus:      #5e615b   every focus ring
---bubble:     #e9e5dc   your messages
 ```
 
 ### Colours that mean something
@@ -136,20 +134,16 @@ Font stack: `Geist, ui-sans-serif, system-ui, -apple-system, sans-serif`
 
 Geist is the only typeface: no serif or Arial declarations anywhere, including headings, the chooser and session panels. Use `var(--font-sans)` rather than repeating the stack; headings change size and weight, never family. Keep the type system restrained: most text uses 400 / 500 / 600 weights, with large headings using careful negative tracking.
 
-Home and Progress use three sizes, as tokens in `assets/css/adaptive_home.css`:
+Home, Progress, the library and the bar use two sizes (`assets/css/adaptive_home.css`), on lines
+of 24px (`--line-h`):
 
-| Token            | Size | Roles                                                         |
-|------------------|------|---------------------------------------------------------------|
-| `--text-display` | 28px | page heading (600), the one big number on a screen (600)      |
-| `--text-body`    | 16px | what you read and tap: summaries, section headings (600), buttons (500) |
-| `--text-small`   | 13px | labels, captions, goals, dates, chart scales (muted)          |
+| Token          | Size | Roles                                                             |
+|----------------|------|-------------------------------------------------------------------|
+| `--text-title` | 34px | the screen's one title (600): the workout, the level; a type's best |
+| `--text-body`  | 16px | everything else; what leads is 600 or ink, what follows is muted  |
 
-`--text-title` (34px, 600) is reserved for Home's one title: today's workout or the result.
-Two more sizes exist, only where a screen is built around one thing: `--text-heading` (20px,
-600) names a card or a choice, and `--text-hero` (64px, 600) is the one value you are setting.
-Nothing else needs a size of its own; the tokens live in `assets/css/app.css`.
-Numbers that summarise something (streak, level, latest and best density, a session's reps
-and time) are a display-size number with a body word beside it on one baseline.
+`--text-display` (28px) and `--text-small` (13px) belong to the runner, Finish and sign in.
+Hierarchy comes from the title, weight and ink against muted, never a third size.
 
 Letter-spacing: `-0.02em` on headings/large numbers. `0.06em` on badge text (uppercase).
 
@@ -173,18 +167,13 @@ Home's content does (`--gutter`), and a docked box is as wide as the column, not
 
 ## 4a. Lines and edges
 
-- One column edge per screen: the progress row, header and content share the 640px column.
-- One top row: the week bar's labels, the studio's back and title and the drawer's close and
-  title all centre at the same height (`--top`, 32px on a phone and 48px wide, less half the
-  44px button), so nothing jumps between views.
-- One workout block: a workout reads the same wherever it shows (Home, Edit, a proposal, Resume):
-  its name at the title size, `20 min · 15 reps` in one muted line, its structure as a sentence
-  in small ink type (`Workouts.Shape`), its sets in Home's table, and under it the filled pill,
-  centred, in Home's 354px column.
-- One row: a one-line row (a set, a session of the week) is 52px; a two-line row (a workout in
-  the drawer, a session in Progress) has 14px above and below. Every row ends in a `--line`.
-- One tab: body size, muted, the chosen one in ink over a 1.5px ink line, 24px apart (the
-  drawer's Workouts and Videos).
+- One column, one left edge: Home, Progress, the library and the bar share it (390px on a phone,
+  480px from 601px up, `--column`), and all text starts at its left. Nothing is centred but play.
+- One workout: it reads the same on Home, in the library and on the chat's cards: its name, then
+  `20 min, 135 six-count`, then its sets (`Workouts.Shape`). The total names the burpee, never
+  "reps". Its sets are a table with no lines or boxes.
+- No boxes: space and the left edge group things. A row of the library is two lines.
+- One tab: body size, muted, the chosen one in ink (the library's Workouts and Videos).
 - A line marks an input (the underlined field row), a chosen tab, or data (the progress
   track, chart grid). Spacing separates everything else.
 
@@ -219,34 +208,28 @@ with reduced motion). The model's thinking is never shown. On the Coach page tha
 Edit and New it is the coach's reason for the proposal, and the card follows it once its sets
 check out.
 
-## 4a1a. Swipes, the drawer and the studio
+## 4a1a. The bar, the library and the studio
 
-Swap, Edit and New are three icons in the start toggles' pill (`.home-corner`: bars, pencil,
-plus; 44px tall, `--color-base-200`, ink), a tap each, in a centred row under the sets once the
-workout is opened; closed, Home is the workout and Play alone. Every other icon button (back and
-close in the studio and drawer, the drawer's filter) is the same: 44px, plain and muted,
-filled on hover, pressed in on a tap. Every view
-shares one 640px column. Swap opens the list of workouts and videos:
+**The bar** (`NavBar`, `js/hooks/nav_bar.mjs`) stays at the foot of Home and Progress: home, workouts, play,
+progress, coach. The current one's icon fills from below; a tap moves its icon once (home hops,
+the list deals out, the bars grow).
 
-- **On a phone** it is a sheet from the bottom, as iOS does it: 88% of the screen with Home showing
-  above it under a light scrim, a grip at its top edge. A pull down from the top of its list moves
-  it with the finger (`SheetDrag`); let go past a quarter of its height, or with a flick, and it
-  closes, otherwise it settles back. The scrim, the ✕ and Escape close it too. A sideways stroke does
-  nothing on a phone.
-- **On a tablet** it is a drawer from the left over the page, under the same scrim; a swipe right
-  opens it and a swipe left puts it away. **At 1024px and up** it is a sidebar and the page
-  re-centres beside it.
-- Both slide on a transform (the list keeps `hidden` and lets `display` wait for the slide out).
-  Nothing is ever wider than the screen and the page takes only vertical pans (`touch-action:
-  pan-y`), so a sideways stroke never pans the page; scrollers inside it still scroll sideways.
-- A tap on a workout makes it today's: its name flies from its row into Home's title while the
-  list leaves. A tap on a video starts it.
-- The filter icon (adjustments) at the tabs' end opens the filters under them: the two types and
-  the eight levels as picks (4a2), with a reset (arrow-path) beside "Levels". They start on both
-  types and the athlete's level and every one above, so an easier workout waits behind a tap. A
-  workout's level is that of the 20-minute session it is as good as, fatigue counted, so a long
-  catch-up is not graded on its raw reps. With the filters hiding everything, the list says so
-  ("No workouts match these filters."); with nothing at all, "No workouts yet."
+- **Play** is the one filled pill. A tap arms it: ink floods the bar, the camera and the warm-up
+  spring out on either side, and a lighter band drains towards play for five seconds, then the
+  workout starts. A second tap starts now; a tap on an option changes it and gives the five
+  seconds back; a tap outside the bar, Escape or putting the phone away stops it. With reduced
+  motion the band drains in five steps. With nothing to start play is an outline and opens the
+  library. With a session in progress it resumes it, and the workouts are off.
+- **Workouts** opens the library over the screen, a sheet from the bottom that leaves the bar in
+  reach: Workouts and Videos, the filter, a row each. A pull down, ✕, the same icon, Escape or a
+  tap on the page above closes it. A tap on a workout makes it today's and shows it on Home (its
+  name flies into the title); a video starts. It opens after training too.
+- **Coach** is the coach's own mark. A tap widens it over the bar to say what it will ask about
+  and opens Claude with the words typed. With two coaches a long press or right click chooses the
+  default.
+- The library's filters start on both types and the athlete's level and every one above, so an
+  easier workout waits behind a tap. A workout's level is that of the 20-minute session it is as
+  good as, fatigue counted. With the filters hiding everything, the list says so.
 
 Edit and New are the studio, a full-screen chat on the same page and gutter as Home. They rise from
 the bottom like the sheet grown to the full screen, and drop away the same way. They are never a
@@ -325,9 +308,8 @@ every animation here.
   conversation; Home's play is still a play mark, and means the same as the studio's Run.
 - Deleting asks in place, never in a browser dialog: the first tap on the trash arms it (error
   colour, "Confirm delete …"), the second deletes. A session opens from its point on Progress's
-  chart, its trash at the row's end; tapping the point or the row again, or Escape, lets go. A
-  workout in the drawer arms the same way; switching tab or closing the drawer lets go, and its
-  past sessions stay.
+  chart, its trash at the row's end; tapping the point again, or Escape, lets go. Workouts are
+  archived by asking the coach; the library has no trash.
 - Finish (the light screen after a session): `Ended early` or the plan's name, the count between
   quiet − and +, `of 15 reps · 10:20 of 20:00`, `3 of 5 sets` (the plan's whole sets the
   schedule reached), who counted, the mood pills (Rough `--clay`, OK `--cobalt`, Good `--good`,
@@ -383,14 +365,15 @@ Leaving runs on the action and LiveView holds the patch until it ends, so the ne
 arrives in place instead of beside the old. Moving between views (Home, Progress, New, Edit) is a
 view transition (`js/view_transitions.mjs`): a control marked `data-vt="forward"` or `"back"`
 slides the update it causes 12px and fades it over 240ms, forward from the right, back from the
-left, while the week bar holds still (Home and Progress). `"rise"` brings Edit or New up from the
+left, while the week and the bar hold still. `"rise"` brings Edit or New up from the
 bottom over 360ms while Home recedes a little, and `"drop"` sends the studio back down. With
 `data-vt-from`, the workout's name travels: the element it names before the update and Home's
 title after it share the `workout-title` transition name, so a name picked from the list or kept
 from the studio flies into Home's title (`"attach"` is that flight with the list leaving as one
-piece). Play grows into the runner: an ink curtain opens from the pill's box to the screen over
-360ms (`js/session_curtain.mjs`, since Play is a live navigation the patch transitions cannot
-see), and leaving a night screen by live navigation shrinks it back into Play.
+piece). The runner opens out of the bar: its ink rises to the top of the screen in 620ms
+(`js/session_curtain.mjs`), and only then is the workout asked for, so the count-in is never
+shown and covered again. Leaving a night screen, by its own way back or the browser's, is the same
+path down: the ink falls to the bar and draws back into play.
 
 A workout that runs to its end closes on the night ground it ran on: the runner's ring draws in
 paper, a ✓ follows inside it, eight rays burst, and after a second the night lifts off the light
@@ -402,8 +385,8 @@ Saving a session is the app's other moment. Finish's ✓ spins while the save ru
 stays still when it means retry). The runner's way back to Home is a full page load, so it is a
 cross-document view transition (`@view-transition`, `js/saved_transition.mjs`): Finish lifts
 away and Home settles in; every other page load skips it. The runner and a video return to
-`/?saved=<id>` (`HomeArrival`), and Home shows what the save did: the week bar fills from where
-it stood, the session's ✓ pops in, and a week the save brought to its target pops its flame the
+`/?saved=<id>` (`HomeArrival`), and Home shows what the save did: the day's ✓ pops in under its
+letter, and a week the save brought to its target pops its flame the
 first time Progress opens. It plays once; then the address loses the save.
 
 Every control answers a press: buttons and pills press in to 96% (the send key's circle to 90%,
@@ -417,45 +400,26 @@ moves. Reduced motion turns it all off and keeps the state changes.
 
 ## 5. Navigation and screens
 
-There is no navigation bar. The app opens on the one thing the owner needs now, and each
-screen leads to the next in context:
+The bar (4a1a) is on Home and Progress; the runner and sign in have none. Design:
+`docs/specs/2026-12-23-bar-and-words-design.md`.
 
-- **Home** (`/`) shows today's state: the ready workout with Start (a starter workout on
-  first use, never an empty prompt), or once trained, the day's result. Done is one order,
-  never a card: the result, this week's sessions done and left in Progress's rows, then the
-  chat under a small "Coach ›", all of it a link to the Coach page (the bookmark means only
-  the coach's memory): the coach's word
-  on the rest of the week is its first message, then the conversation (you on the right in a
-  soft bubble, the coach plain on the left), "Message the coach" and waiting goals. The coach
-  keeps its own memory; what it noted, updated or forgot reads as a quiet note in the
-  conversation, changes of one kind in a row together: the verb once, then their lines, the
-  bookmark in cobalt (what the coach changed). The
-  coach speaks on Home only once the day is done. The week strip opens Progress. Design:
-  `docs/specs/2026-09-09-adaptive-home-pre-workout-design.md`, revised by
-  `docs/specs/2026-10-10-frictionless-home-design.md` and
-  `docs/specs/2026-10-14-coach-on-home-design.md` and
-  `docs/specs/2026-10-14-coach-card-design.md`.
-- **Progress** (`/progress`; `/history` redirects) keeps the week strip on top, which leads
-  back Home, then your level as its one headline with the streak (the weeks in a row at the
-  target, then an amber flame: `3 🔥`, no word) opposite. Under it, as its caption, the coach's look back at the
-  history: one paragraph, at most two sentences, on how regularly you trained over the last 12
-  weeks and where each type's 20-minute sessions went (the model's words, or the same read
-  plainly from the numbers when it has none), with no heading; with the app's coach it is a
-  link to the Coach page, which opens on it. No look back, no line. "Best in 20 minutes" sits
-  over two columns, one per type: its mark and name, the best at 30px, what the next level
-  needs (`✓ 1B needs 50` once the best is past it; the next level is said only here), then its
-  goal when it has one.
-  **Days you trained** is drawn as GitHub draws contributions: square cells, a column a week
-  from Monday, Mon/Wed/Fri on the left, month names over the weeks that start them, each day
-  navy for six-count, sky for Navy SEAL, split diagonally for both, a quiet fill for none; under
-  each week that reached its target, a small flame: the current streak's deepen week by week in
-  the streak's amber (full by the fourth), an earlier streak's are grey; a phone shows the latest 18 weeks and the 640px column 34, and a key gives their minutes. The
-  grid never changes. **Reps per 20 minutes** covers the last 12 weeks, with no window tabs or
-  list: one chart, six-count off the left axis as a solid navy line, Navy SEAL off the right as
-  a dashed sky one, each axis's numbers in its line's colour, a small legend above and months
-  below. A session longer than 20 minutes is drawn as the 20-minute session it is as good as,
-  fatigue counted (`Coach.Endurance`): 105 reps in 40 minutes reads 70. A point opens its
-  session under the chart: name, date, reps, time, tags and its trash. Design: `docs/specs/2026-11-06-light-screens-design.md`.
+- **The week** tops both screens: a letter a day, today's in bold, under each a ✓ or the minutes
+  planned, and `20 of 80 min` at the right.
+- **Home** (`/`) shows the next workout: the day, its name, its total, why Claude chose it and
+  "Claude" under it. A tap on the total folds the sets out under the reason; a workout picked by
+  hand has no reason and shows its sets at once. Once trained it says "Done for today" and names
+  what is next. With nothing planned it says so.
+- **Progress** (`/progress`; `/history` redirects): the level as its title with the streak
+  opposite (weeks in a row at the target and an amber flame), the coach's look back, then a type
+  a column: a line filled to the best, the best at the title size, and what it is measured
+  against (`of 150 by 20 Jan` for a goal, else what the next level needs). **Reps per 20 minutes**
+  covers the last 12 weeks: six-count off the left axis as a solid navy line, Navy SEAL off the
+  right as a dashed sky one, each axis in its line's colour. Each type's name over the chart hides
+  or shows its line and axis; hiding the last shows both. A session longer than 20 minutes is
+  drawn as the 20-minute one it is as good as (`Coach.Endurance`). A point opens its session under
+  the chart, with its trash. **Days you trained** comes last: a column a week for 18 weeks, navy,
+  sky, split for both, a small flame under each week that reached its target. The grid never
+  changes.
 - **Coach** (`/coach`, with the app's coach; without it, Home) is the coach's own page. Its top
   row: Back (a chevron, to where you came from: `/coach?from=progress` back to Progress, else
   Home), "Coach", and the memory bookmark (4a1a). Then this week's sessions as on Home done (no
@@ -470,8 +434,8 @@ screen leads to the next in context:
   over `docs/specs/2026-07-13-workout-session-redesign-design.md` and the session and camera
   specs that follow it.
 
-Every screen uses the `--color-base-100` page background, Geist, and Home's centred
-column: Home and Progress render in the same `.adaptive-home` container on the
+Every screen uses the `--color-base-100` page background, Geist, and Home's
+column: Home and Progress render in the same `.page` container on the
 layout's session surface, so the background, gutters and width never change between
 them. Sheets and the chooser use `--color-base-200`. Never hard-code a page background.
 
@@ -491,7 +455,7 @@ browser. Two rules keep it so:
 
 ## 6. What We Are NOT Doing
 
-- No navigation bar or tab bar
+- No centred text, cards or boxes on Home and Progress
 - No heavy dashboard treatment on Home
 - No new font family beyond the existing Geist setup
 - No decorative animation: motion only answers an action (see 4b)

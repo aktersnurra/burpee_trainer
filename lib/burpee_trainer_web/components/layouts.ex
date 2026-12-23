@@ -26,14 +26,12 @@ defmodule BurpeeTrainerWeb.Layouts do
   def startup_screens, do: @startup_screens
 
   @doc """
-  Main app layout. `current_scope` is optional — the login page passes
-  `nil` and the navigation adapts accordingly.
+  Main app layout. `current_scope` is optional: the login page passes `nil`.
   """
   attr(:flash, :map, required: true)
   attr(:current_level, :atom, default: nil)
   attr(:current_scope, :any, default: nil)
   attr(:current_page, :atom, default: nil)
-  attr(:navigation?, :boolean, default: true)
   attr(:flash?, :boolean, default: true)
   slot(:inner_block, required: true)
 
@@ -42,70 +40,6 @@ defmodule BurpeeTrainerWeb.Layouts do
       Map.put(assigns, :session_surface_page?, session_surface_page?(assigns.current_page))
 
     ~H"""
-    <%= if @current_scope && @navigation? do %>
-      <%!-- Desktop top nav — hidden on mobile --%>
-      <nav class={[
-        "hidden sm:flex items-center justify-center gap-2 px-4 py-3 border-b",
-        @session_surface_page? &&
-          "session-surface border-[var(--session-border)] bg-[var(--session-bg)]/95 text-[var(--session-ink)]",
-        !@session_surface_page? && "border-base-border bg-base-nav text-base-content"
-      ]}>
-        <.nav_icon
-          id="desktop-home-nav"
-          navigate={~p"/"}
-          patch?={@current_page in [:home, :history]}
-          title="Home"
-          active={@current_page == :home}
-          session_nav?={@session_surface_page?}
-        >
-          <.icon name="hero-home-solid" class={if @current_page == :home, do: "", else: "hidden"} />
-          <.icon name="hero-home" class={if @current_page == :home, do: "hidden", else: ""} />
-        </.nav_icon>
-
-        <.nav_icon
-          id="desktop-history-nav"
-          navigate={~p"/progress"}
-          patch?={@current_page in [:home, :history]}
-          title="Progress"
-          active={false}
-          session_nav?={@session_surface_page?}
-        >
-          <.icon name="hero-chart-bar" />
-        </.nav_icon>
-      </nav>
-
-      <%!-- Mobile bottom tab bar --%>
-      <nav class={[
-        "fixed bottom-0 inset-x-0 z-50 sm:hidden flex justify-around border-t pb-safe backdrop-blur",
-        @session_surface_page? &&
-          "session-surface h-[84px] items-start border-[var(--session-border)] bg-[var(--session-bg)]/95",
-        !@session_surface_page? && "h-16 border-base-border bg-base-nav/95"
-      ]}>
-        <.bottom_tab
-          id="mobile-home-nav"
-          navigate={~p"/"}
-          patch?={@current_page in [:home, :history]}
-          active={@current_page == :home}
-          label="Home"
-          session_nav?={@session_surface_page?}
-        >
-          <.icon name="hero-home-solid" class={if @current_page == :home, do: "", else: "hidden"} />
-          <.icon name="hero-home" class={if @current_page == :home, do: "hidden", else: ""} />
-        </.bottom_tab>
-
-        <.bottom_tab
-          id="mobile-history-nav"
-          navigate={~p"/progress"}
-          patch?={@current_page in [:home, :history]}
-          active={false}
-          label="Progress"
-          session_nav?={@session_surface_page?}
-        >
-          <.icon name="hero-chart-bar" />
-        </.bottom_tab>
-      </nav>
-    <% end %>
-
     <main class={[
       "px-4 pb-8 pt-[max(2rem,env(safe-area-inset-top))] sm:px-6",
       @session_surface_page? &&
@@ -114,15 +48,6 @@ defmodule BurpeeTrainerWeb.Layouts do
     ]}>
       {render_slot(@inner_block)}
     </main>
-
-    <%= if @current_scope && @navigation? do %>
-      <div class={[
-        "sm:hidden",
-        @session_surface_page? &&
-          "session-surface h-[84px] bg-[var(--session-bg)]",
-        !@session_surface_page? && "h-16"
-      ]} />
-    <% end %>
 
     <aside
       :if={@current_scope}
@@ -178,80 +103,6 @@ defmodule BurpeeTrainerWeb.Layouts do
   defp session_surface_page?(:history), do: true
   defp session_surface_page?(:session), do: true
   defp session_surface_page?(_page), do: false
-
-  attr(:id, :string, default: nil)
-  attr(:navigate, :string, required: true)
-  attr(:patch?, :boolean, default: false)
-  attr(:title, :string, required: true)
-  attr(:active, :boolean, required: true)
-  attr(:session_nav?, :boolean, default: false)
-  slot(:inner_block, required: true)
-
-  defp nav_icon(assigns) do
-    ~H"""
-    <.link
-      id={@id}
-      navigate={if(!@patch?, do: @navigate)}
-      patch={if(@patch?, do: @navigate)}
-      title={@title}
-      class={[
-        "relative inline-flex items-center justify-center w-10 h-10 rounded-xl transition-colors",
-        @session_nav? && @active && "text-[var(--session-ink)]",
-        @session_nav? && !@active &&
-          "text-[var(--session-muted)] hover:text-[var(--session-ink)] hover:bg-[var(--session-surface-alt)]/60",
-        !@session_nav? && @active && "text-base-content bg-base-raised",
-        !@session_nav? && !@active &&
-          "text-base-muted hover:text-base-content hover:bg-base-raised"
-      ]}
-    >
-      <span
-        :if={@session_nav? && @active}
-        class="absolute left-1/2 top-[-13px] h-0.5 w-7 -translate-x-1/2 rounded-full bg-[var(--session-accent)]"
-        aria-hidden="true"
-      />
-      {render_slot(@inner_block)}
-    </.link>
-    """
-  end
-
-  attr(:id, :string, default: nil)
-  attr(:navigate, :string, required: true)
-  attr(:active, :boolean, required: true)
-  attr(:patch?, :boolean, default: false)
-  attr(:label, :string, required: true)
-  attr(:session_nav?, :boolean, default: false)
-  slot(:inner_block, required: true)
-
-  defp bottom_tab(assigns) do
-    ~H"""
-    <.link
-      id={@id}
-      navigate={if(!@patch?, do: @navigate)}
-      patch={if(@patch?, do: @navigate)}
-      class={[
-        "relative inline-flex flex-col items-center transition-colors",
-        @session_nav? && "h-[84px] min-w-0 flex-1 justify-start gap-1.5 pt-5",
-        !@session_nav? && "h-14 w-16 shrink-0 justify-center gap-0.5",
-        @session_nav? && @active && "font-medium text-[var(--session-ink)]",
-        @session_nav? && !@active && "font-medium text-[var(--session-muted)]",
-        !@session_nav? && @active && "text-base-content",
-        !@session_nav? && !@active && "text-base-muted"
-      ]}
-    >
-      <span
-        :if={@session_nav? && @active}
-        class="absolute left-1/2 top-0 h-0.5 w-7 -translate-x-1/2 rounded-full bg-[var(--session-accent)]"
-        aria-hidden="true"
-      />
-      <span class={[@session_nav? && "[&_svg]:size-6", !@session_nav? && ""]}>
-        {render_slot(@inner_block)}
-      </span>
-      <span class={[@session_nav? && "text-xs", !@session_nav? && "text-[10px] font-medium"]}>
-        {@label}
-      </span>
-    </.link>
-    """
-  end
 
   @doc """
   Shows the flash group with standard titles and content.

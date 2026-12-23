@@ -138,7 +138,6 @@ defmodule BurpeeTrainerWeb.SessionLive do
       flash={@flash}
       current_level={@current_level}
       current_scope={@current_scope}
-      navigation?={false}
       flash?={false}
     >
       <button
@@ -164,7 +163,6 @@ defmodule BurpeeTrainerWeb.SessionLive do
       flash={@flash}
       current_level={@current_level}
       current_scope={@current_scope}
-      navigation?={false}
       flash?={false}
     >
       <div

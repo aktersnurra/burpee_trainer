@@ -2,23 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { sessionCurtain } from "../session_curtain.mjs";
 
-function fixture({ reduced = false, night = false, play = true } = {}) {
-	const listeners = { doc: {}, win: {} };
+function fixture({ reduced = false, night = false } = {}) {
+	const listeners = {};
 	const timers = [];
 	const animations = [];
+	const frames = [];
 	const body = { children: [], appendChild: (el) => body.children.push(el) };
-	const pill = {
-		disabled: false,
-		closest: (s) => (s === ".home-play-action" ? pill : null),
-		getBoundingClientRect: () => ({ top: 700, right: 243, bottom: 748, left: 147 }),
-	};
-	const state = { night, play };
+	const flood = { getBoundingClientRect: () => ({ top: 764, right: 390, bottom: 844, left: 0 }) };
+	const bar = { dataset: {} };
+	const state = { night };
 	const doc = {
 		body,
-		documentElement: {},
-		addEventListener: (name, callback) => (listeners.doc[name] = callback),
 		querySelector: (s) =>
-			s === ".session-night" ? (state.night ? {} : null) : s === ".home-play-action" && state.play ? pill : null,
+			s === ".session-night" ? (state.night ? {} : null) : state.night ? null : { ".nav-flood": flood, "#nav-bar": bar }[s],
 		createElement: () => {
 			const el = {
 				style: {},
@@ -38,63 +34,77 @@ function fixture({ reduced = false, night = false, play = true } = {}) {
 		innerWidth: 390,
 		innerHeight: 844,
 		matchMedia: () => ({ matches: reduced }),
-		getComputedStyle: (el) => ({
-			getPropertyValue: (name) => (el === doc.documentElement ? { "--motion-settle": "360ms", "--ease-out": "ease" }[name] : ""),
-			borderRadius: "999px",
-		}),
-		addEventListener: (name, callback) => (listeners.win[name] = callback),
+		getComputedStyle: () => ({ borderRadius: "24px" }),
+		addEventListener: (name, callback) => (listeners[name] = callback),
 		setTimeout: (callback, ms) => timers.push({ callback, ms }) - 1,
 		clearTimeout: () => {},
-		requestAnimationFrame: (callback) => callback(),
+		requestAnimationFrame: (callback) => frames.push(callback),
 	};
 	sessionCurtain(doc, win);
 	return {
 		state,
 		body,
 		animations,
-		tapPlay: () => listeners.doc.click({ target: pill }),
-		loadStart: (kind = "redirect") => listeners.win["phx:page-loading-start"]({ detail: { kind } }),
-		loadStop: () => listeners.win["phx:page-loading-stop"]({}),
+		bar,
+		run: () => listeners["burpee:run"](),
+		loadStart: (kind = "redirect") => listeners["phx:page-loading-start"]({ detail: { kind } }),
+		back: () => listeners["phx:navigate"]({ detail: { pop: true, patch: false } }),
+		frame: () => frames.splice(0).forEach((callback) => callback()),
+		loadStop: () => listeners["phx:page-loading-stop"]({}),
 	};
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const PILL = "inset(700px 147px 96px 147px round 999px)";
+const BAR = "inset(764px 0px 0px 0px round 24px)";
+const path = (animation) => animation.frames.map((frame) => frame.clipPath);
 const FULL = "inset(0px 0px 0px 0px round 0px)";
 
-test("Play grows into the runner: from the pill's box to the screen, gone once the runner is up", async () => {
+test("the bar grows into the runner, gone once the runner is up", async () => {
 	const f = fixture();
-	f.tapPlay();
+	f.run();
 	assert.equal(f.body.children.length, 1);
-	assert.deepEqual(f.animations[0].frames, [{ clipPath: PILL }, { clipPath: FULL }]);
-	assert.equal(f.animations[0].options.duration, 360);
+	assert.deepEqual(path(f.animations[0]), [BAR, BAR, FULL]);
 
 	f.loadStart();
 	f.state.night = true;
 	f.loadStop();
 	await settle();
-	// The curtain stays until the pill has grown.
+	// The curtain stays until its edge is at the top.
 	assert.equal(f.body.children.length, 1);
 	f.animations[0].done();
 	await settle();
 	assert.equal(f.body.children.length, 0);
 });
 
-test("leaving a night screen shrinks the ink back into Home's Play pill", async () => {
+test("leaving a night screen is the same path back: to the bar, then the bar lets go of its ink", async () => {
 	const f = fixture({ night: true });
 	f.loadStart("redirect");
 	assert.equal(f.body.children.length, 1);
 	f.state.night = false;
 	f.loadStop();
-	assert.deepEqual(f.animations[0].frames, [{ clipPath: FULL }, { clipPath: PILL }]);
+	f.frame();
+	assert.deepEqual(path(f.animations[0]), [FULL, BAR, BAR]);
+	assert.equal(f.bar.dataset.play, "closing");
 	f.animations[0].done();
 	await settle();
+	assert.equal(f.bar.dataset.play, undefined);
 	assert.equal(f.body.children.length, 0);
+});
+
+test("the browser's Back, which reports its load as a first one, falls the same way", () => {
+	const f = fixture({ night: true });
+	f.back();
+	f.loadStart("initial");
+	assert.equal(f.body.children.length, 1);
+	f.state.night = false;
+	f.loadStop();
+	f.frame();
+	assert.deepEqual(path(f.animations[0]), [FULL, BAR, BAR]);
 });
 
 test("reduced motion, light screens and patches just update", () => {
 	const reduced = fixture({ reduced: true, night: true });
-	reduced.tapPlay();
+	reduced.run();
 	reduced.loadStart();
 	assert.equal(reduced.body.children.length, 0);
 

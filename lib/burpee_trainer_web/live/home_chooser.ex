@@ -1,30 +1,28 @@
 defmodule BurpeeTrainerWeb.HomeChooser do
-  @moduledoc "Chooser responsibility of the shared Home workspace; ordinary module."
+  @moduledoc "The library: its tabs, filters and list, and what a tap on a row does; an ordinary module."
 
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
   alias BurpeeTrainer.{Queue, Workouts}
   alias BurpeeTrainer.Coach.Catalog
   alias BurpeeTrainer.Queue.Draft
+  alias BurpeeTrainer.Workouts.{Shape, WorkoutPlan, WorkoutVideo}
   alias BurpeeTrainerWeb.{HomeWorkspace, HomeLive}
 
   def handle_event("open_chooser", _, socket) do
     {:noreply,
      socket
-     |> assign(chooser_open?: true, delete_armed_id: nil)
+     |> assign(chooser_open?: true, local_error: nil)
      |> refresh_alternatives()}
   end
 
   def handle_event("close_chooser", _, socket),
-    do: {:noreply, assign(socket, chooser_open?: false, delete_armed_id: nil)}
+    do: {:noreply, assign(socket, chooser_open?: false)}
 
   def handle_event("tab", %{"tab" => tab}, socket) when tab in ["workouts", "videos"] do
     {:noreply,
      socket
-     |> assign(
-       active_tab: if(tab == "workouts", do: :workouts, else: :videos),
-       delete_armed_id: nil
-     )
+     |> assign(active_tab: if(tab == "workouts", do: :workouts, else: :videos))
      |> refresh_alternatives()}
   end
 
@@ -53,7 +51,7 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
         {:noreply,
          socket
-         |> assign(filters: Map.put(socket.assigns.filters, key, set), delete_armed_id: nil)
+         |> assign(filters: Map.put(socket.assigns.filters, key, set))
          |> refresh_alternatives()}
     end
   end
@@ -64,32 +62,8 @@ defmodule BurpeeTrainerWeb.HomeChooser do
     do:
       {:noreply,
        socket
-       |> assign(
-         filters: Catalog.default_filters(socket.assigns.current_level),
-         delete_armed_id: nil
-       )
+       |> assign(filters: Catalog.default_filters(socket.assigns.current_level))
        |> refresh_alternatives()}
-
-  def handle_event("toggle_group", %{"id" => id}, socket) do
-    if Enum.any?(socket.assigns.inspection_rows, &(&1.id == id and &1.count > 1)) do
-      set = socket.assigns.expanded_groups
-      set = if MapSet.member?(set, id), do: MapSet.delete(set, id), else: MapSet.put(set, id)
-      {:noreply, assign(socket, expanded_groups: set)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  # The first tap on a workout's trash arms it, in place; the second deletes it.
-  def handle_event("delete_workout", %{"id" => raw} = params, socket) when is_binary(raw) do
-    case Integer.parse(raw) do
-      {id, ""} when id != socket.assigns.delete_armed_id ->
-        {:noreply, socket |> assign(delete_armed_id: id) |> refresh_alternatives()}
-
-      _ ->
-        delete_armed_workout(params, socket)
-    end
-  end
 
   def handle_event("select_alternative", %{"id" => id, "kind" => kind}, socket)
       when is_binary(id) do
@@ -108,7 +82,7 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
     case Queue.schedule(a.current_scope, Draft.manual(workout, a.slot.slot_date)) do
       {:ok, _item} when kind == "plan" ->
-        {:noreply, HomeWorkspace.show_next(socket, true)}
+        {:noreply, socket |> HomeWorkspace.show_next() |> go_home()}
 
       {:ok, item} ->
         HomeLive.start_result(
@@ -117,49 +91,21 @@ defmodule BurpeeTrainerWeb.HomeChooser do
         )
 
       {:error, _} ->
-        {:noreply, assign(socket, local_error: "That workout is no longer available.")}
+        {:noreply,
+         assign(socket,
+           chooser_open?: false,
+           local_error: "That workout is no longer available."
+         )}
     end
   end
 
   defp select_alternative(socket, _kind, _id), do: {:noreply, socket}
 
-  defp delete_armed_workout(%{"id" => id}, socket) do
-    with {id, ""} <- Integer.parse(id),
-         {:ok, _archived} <- Workouts.archive_plan(socket.assigns.current_scope, id) do
-      a = socket.assigns
+  # The library opens over Progress too; the workout picked there shows on Home.
+  defp go_home(%{assigns: %{workspace_screen: :history}} = socket),
+    do: push_patch(socket, to: ~p"/")
 
-      {:noreply,
-       socket
-       |> HomeLive.assign_home()
-       |> HomeWorkspace.refresh_projection()
-       |> assign(
-         chooser_open?: true,
-         delete_armed_id: nil,
-         expanded?: a.expanded?,
-         active_tab: a.active_tab
-       )
-       |> refresh_alternatives()}
-    else
-      _ ->
-        socket =
-          put_flash(
-            socket,
-            :error,
-            "That workout could not be deleted. Your history is unchanged."
-          )
-
-        a = socket.assigns
-
-        socket =
-          if a.live_action == :home and a.chooser_open? do
-            push_event(socket, "home_chooser_rejected", %{})
-          else
-            socket
-          end
-
-        {:noreply, socket}
-    end
-  end
+  defp go_home(socket), do: socket
 
   def refresh_alternatives(%{assigns: %{slot: nil}} = socket), do: socket
 
@@ -173,13 +119,13 @@ defmodule BurpeeTrainerWeb.HomeChooser do
           source
           |> Catalog.filter(a.filters, &Catalog.plan_level/1)
           |> Catalog.order_plans(a.current_level)
-          |> Enum.map(&alternative_item(&1, a.current_scope.user.id))
+          |> Enum.map(&alternative_item/1)
 
         :videos ->
           source
           |> Catalog.filter(a.filters, &Catalog.video_level/1)
           |> Catalog.order_videos(a.current_level)
-          |> Enum.map(&alternative_item(&1, a.current_scope.user.id))
+          |> Enum.map(&alternative_item/1)
       end
 
     put_alternatives(socket, items, source != [])
@@ -191,32 +137,32 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
   # `any?`: whether the tab has anything before the filters, so an empty list can say which.
   defp put_alternatives(socket, items, any?) do
-    armed = socket.assigns.delete_armed_id
-    items = Enum.map(items, &Map.put(&1, :armed?, &1.kind == :plan and &1.source_id == armed))
-
     socket
     |> assign(alternatives_empty?: items == [], alternatives_filtered_out?: items == [] and any?)
     |> stream(:alternatives, items, reset: true)
   end
 
-  defp alternative_item(%BurpeeTrainer.Workouts.WorkoutPlan{} = plan, user_id) do
+  defp alternative_item(%WorkoutPlan{} = plan) do
     %{
       id: "plan-#{plan.id}",
       source_id: plan.id,
       kind: :plan,
       name: plan.name,
-      owned?: plan.user_id == user_id and plan.state == :published,
+      sets: plan.definition_json |> Shape.lines() |> Shape.summary(),
+      burpee_type: plan.burpee_type,
       duration_sec: plan.target_duration_sec,
       reps: plan.target_reps
     }
   end
 
-  defp alternative_item(%BurpeeTrainer.Workouts.WorkoutVideo{} = video, _user_id) do
+  defp alternative_item(%WorkoutVideo{} = video) do
     %{
       id: "video-#{video.id}",
       source_id: video.id,
       kind: :video,
       name: video.name,
+      sets: "Video",
+      burpee_type: video.burpee_type,
       duration_sec: video.duration_sec,
       reps: video.burpee_count
     }

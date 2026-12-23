@@ -1,7 +1,7 @@
 defmodule BurpeeTrainer.Home do
   @moduledoc "What Home shows: load facts once, derive one state purely."
 
-  alias BurpeeTrainer.{History, Queue, Repo, Workouts}
+  alias BurpeeTrainer.{History, Queue, Repo, UserTime, WeekWindow, Workouts}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.Home.{Facts, Next, State}
@@ -29,13 +29,31 @@ defmodule BurpeeTrainer.Home do
          slot: slot,
          started_session: Workouts.current_started_session(scope),
          next: List.first(planned),
+         again:
+           Enum.find(
+             planned,
+             &(&1.item.source == :manual and &1.item.scheduled_on == slot.slot_date)
+           ),
          week_left: Enum.count(planned, &(Date.compare(&1.item.scheduled_on, week_end) != :gt)),
+         days: WeekWindow.days(slot.week_start, trained(results.week, scope), minutes(planned)),
          results: results
        }}
     else
       {:error, _reason} -> {:error, :invalid_timezone}
     end
   end
+
+  defp trained(sessions, %Scope{user: user}) do
+    for session <- sessions,
+        {:ok, date} <- [UserTime.local_date(session.completed_at, user.timezone)],
+        do: date
+  end
+
+  defp minutes(planned),
+    do: for(%Next{item: item, workout: workout} <- planned, do: {item.scheduled_on, sec(workout)})
+
+  defp sec(%WorkoutVideo{duration_sec: seconds}), do: seconds || 0
+  defp sec(%{target_duration_sec: seconds}), do: seconds
 
   @spec state(Facts.t()) :: State.t()
   defdelegate state(facts), to: State, as: :derive

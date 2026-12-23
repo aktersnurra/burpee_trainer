@@ -16,6 +16,26 @@ defmodule BurpeeTrainer.WeekWindow do
   def this_week(%Scope{} = scope),
     do: scope |> Workouts.list_sessions_since(week_start_utc(scope)) |> lay_out()
 
+  @type day :: %{date: Date.t(), done?: boolean(), planned_sec: non_neg_integer()}
+
+  @doc """
+  The week's seven days from `week_start`: whether each was trained (`done`, the dates of its
+  counted sessions) and the seconds still planned on it (`planned`, dates and seconds). What
+  falls outside the week is left out.
+  """
+  @spec days(Date.t(), [Date.t()], [{Date.t(), non_neg_integer()}]) :: [day()]
+  def days(%Date{} = week_start, done, planned) do
+    for offset <- 0..6 do
+      date = Date.add(week_start, offset)
+
+      %{
+        date: date,
+        done?: date in done,
+        planned_sec: Enum.sum(for {^date, seconds} <- planned, do: seconds)
+      }
+    end
+  end
+
   @doc "When the scope's local week began, in UTC; a week ago when its timezone is unknown."
   @spec week_start_utc(Scope.t()) :: DateTime.t()
   def week_start_utc(%Scope{user: user}) do

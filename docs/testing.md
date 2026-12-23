@@ -26,11 +26,12 @@ The full-flow suite has one file for each user-visible behavior below:
 4. Video selection from Home through logging and History: `test/burpee_trainer_web/flows/video_workout_flow_test.exs`
 5. Fresh and upstream-shaped databases reach the final schema and preserve the specified data rules: `test/burpee_trainer/schema_migration_test.exs`
 6. A compiled program drives the JavaScript runner and durable session-store finalization end to end: `assets/js/hooks/session_runner_flow_test.mjs`
-7. The queue on Home: an empty queue offers the library, which opens in the drawer; a workout Claude queues through the MCP server shows on an open Home with Claude's name and reason; Swap and Edit sit under Start; starting and saving it marks it done and Home points to the coach and names what is next; `/w/today` and `/w/<id>` open the runner and never another user's item: `test/burpee_trainer_web/flows/queue_flow_test.exs`
+7. The queue on Home: an empty queue offers the library from the bar; a workout Claude queues through the MCP server shows on an open Home with Claude's name and reason; starting and saving it marks it done and Home points to the coach and names what is next; `/w/today` and `/w/<id>` open the runner and never another user's item: `test/burpee_trainer_web/flows/queue_flow_test.exs`
 8. A fresh user opens on the library, one tap from the workouts: `test/burpee_trainer_web/live/home_first_use_test.exs`
-9. Claude's look back heads Progress, above the week, its note and the goals it proposed; with nothing written none shows: `test/burpee_trainer_web/flows/history_summary_flow_test.exs`
+9. Claude's look back heads Progress, its note stands in when there is none, and the goals it proposed follow; a type's name over the chart hides its line: `test/burpee_trainer_web/flows/history_summary_flow_test.exs`
 10. Real recorded 20-minute sessions, replayed through the camera's rep detector (HSMM), count exactly their reps: a steady one (140) and one that slipped with a long pause (135): `assets/js/hooks/pose_burpee_hsmm_session_fixture_test.mjs`. Their features are also rebuilt from the recorded keypoints, must match the recorded ones (within the stored rounding) and still count exactly, and with one frame in 30 made unusable they still count exactly. Each fixture is every usable pose sample the camera recorded, gzipped.
 11. A trace the tracker records replays through the counter to exactly the reps it emitted, dropouts included: `assets/js/hooks/pose_tracker_impl_test.mjs`.
+12. The bar's play: it arms, starts after five seconds or on a second tap, and every way out stops it: `assets/js/hooks/nav_bar_test.mjs`; starting from Progress and picking another workout after training: `test/burpee_trainer_web/live/home_live_test.exs`
 
 ## Commands
 

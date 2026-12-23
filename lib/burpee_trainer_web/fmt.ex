@@ -36,6 +36,11 @@ defmodule BurpeeTrainerWeb.Fmt do
   def burpee_type("navy_seal"), do: "Navy SEAL"
   def burpee_type(_), do: "—"
 
+  @doc "A burpee type in the middle of a line: `six-count`, `Navy SEAL`."
+  @spec burpee_type_mid(atom | String.t()) :: String.t()
+  def burpee_type_mid(type) when type in [:six_count, "six_count"], do: "six-count"
+  def burpee_type_mid(type), do: burpee_type(type)
+
   @doc """
   Human-readable label for a level atom.
   """
@@ -50,7 +55,7 @@ defmodule BurpeeTrainerWeb.Fmt do
   def level(:level_1a), do: "Level 1A"
   def level(_), do: "—"
 
-  @doc "One line for a goal, the same on History and Coach: \"150 six-count burpees in 20 min by 9 Nov\", with the year only when it is not `today`'s."
+  @doc "One line for a goal, the same on History and Coach: \"150 six-count burpees in 20 min by 9 Nov\", with the year only when it could be mistaken."
   @spec goal(map(), Date.t()) :: String.t()
   def goal(
         %{
@@ -62,30 +67,17 @@ defmodule BurpeeTrainerWeb.Fmt do
         today \\ Date.utc_today()
       ),
       do:
-        "#{reps} #{goal_burpee(type)} burpees in #{div(sec, 60)} min by #{goal_date(date, today)}"
+        "#{reps} #{burpee_type_mid(type)} burpees in #{div(sec, 60)} min by #{goal_date(date, today)}"
 
-  defp goal_burpee(type) when type in [:six_count, "six_count"], do: "six-count"
-  defp goal_burpee(type), do: burpee_type(type)
-
-  @doc "A goal's date: \"by 9 Nov\", with the year only when it is not `today`'s."
+  @doc "A goal's date: \"by 9 Nov\", with the year only when it could be mistaken."
   @spec goal_by(map(), Date.t()) :: String.t()
   def goal_by(%{date_target: date}, today \\ Date.utc_today()), do: "by #{goal_date(date, today)}"
 
-  defp goal_date(%Date{year: year} = date, %Date{year: year}),
-    do: Calendar.strftime(date, "%-d %b")
-
-  defp goal_date(%Date{} = date, _today), do: Calendar.strftime(date, "%-d %b %Y")
-
-  @doc "A training week by its dates, Monday to Sunday: \"7–13 Sep\", \"28 Sep – 4 Oct\"."
-  @spec week(Date.t()) :: String.t()
-  def week(%Date{} = monday) do
-    sunday = Date.add(monday, 6)
-    week(monday, sunday, monday.month == sunday.month)
+  # In December "18 Jan" is next month's; only a date ten months off or more, or past, can be
+  # taken for another year's.
+  defp goal_date(%Date{} = date, today) do
+    if date.year == today.year or Date.diff(date, today) in 0..300,
+      do: Calendar.strftime(date, "%-d %b"),
+      else: Calendar.strftime(date, "%-d %b %Y")
   end
-
-  defp week(monday, sunday, true = _same_month?),
-    do: "#{monday.day}–#{sunday.day} #{Calendar.strftime(sunday, "%b")}"
-
-  defp week(monday, sunday, false),
-    do: "#{Calendar.strftime(monday, "%-d %b")} – #{Calendar.strftime(sunday, "%-d %b")}"
 end

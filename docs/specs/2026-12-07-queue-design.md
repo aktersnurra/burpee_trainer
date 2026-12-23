@@ -10,15 +10,16 @@ Home shows the first planned item of this week: the workout, its day, and, for a
 the agent and its one-sentence reason. A workout not done on its day stays next ("From Monday")
 until it is done, skipped or the week ends. On the last two days of the week, with more workouts
 still planned than days left, Home adds one line ("3 workouts left, 2 days") with a link that
-opens Claude to reschedule; play still starts the workout shown. Start runs it, docked at
-the bottom of the screen; a tap on the line that sums up the sets opens them in place. Swap
-picks another from the library by hand. "Change with Claude" opens Claude on a new chat with the workout
-named (`claude.ai/new?q=…`); the owner says what to change and Claude changes it through MCP. Every link to the coach opens the account's default one (`Coach.Provider`, `Accounts.coaches/1`):
+opens Claude to reschedule; play still starts the workout shown. The controls are the bar's
+(`docs/specs/2026-12-23-bar-and-words-design.md`): play starts it, workouts picks another from the
+library by hand, and the coach opens Claude on a new chat with the workout
+named (`claude.ai/new?q=…`); a tap on the total opens the sets. The owner says what to change and Claude changes it through MCP. Every link to the coach opens the account's default one (`Coach.Provider`, `Accounts.coaches/1`):
 Claude, until another assistant has connected through MCP (noted from the client's name at
-`initialize`) and the owner picks it from the menu the arrow beside the link opens. The arrow
-is there only with more than one connected. With nothing planned Home says so and
-offers two actions: "Library", which opens the drawer Swap opens, and "Plan", which opens Claude. Once today is trained, Home says "Done for today" with one link, "Ask Claude how it went", which opens
-Claude on a new chat with the question typed. Home shows no result: how it went is the agent's.
+`initialize`) and the owner picks it from the menu a long press
+(or right click) on the coach opens. The menu is there only with more than one connected. With
+nothing planned Home says so and play opens the library. Once today is trained, Home says "Done
+for today" and names what is next; the coach then opens Claude with "how did it go" typed, and a
+workout picked by hand is Home's next again. Home shows no result: how it went is the agent's.
 
 ## Lifecycle
 
@@ -76,5 +77,5 @@ length, weekend catch-up, the rep ceiling and progression are text in the coach'
 ## Not yet built
 
 `oauth_grants`, the agent button, the connect screen, the iCal feed, `propose_week` and
-`commit_queue` are later milestones. The week bar reads sessions, by choice: it shows
+`commit_queue` are later milestones. The week reads sessions, by choice: it shows
 minutes trained against the target, which the queue cannot.

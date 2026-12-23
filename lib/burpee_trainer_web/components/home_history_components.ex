@@ -1,25 +1,25 @@
 defmodule BurpeeTrainerWeb.HomeHistoryComponents do
-  @moduledoc "Progress: level and streak, each type's best and goal, the coach's look back, the days trained, the reps chart and saved-session inspection."
+  @moduledoc "Progress: level and streak, the coach's look back, each type's best against its goal, the reps chart, the session a point opens and the days trained."
 
   use BurpeeTrainerWeb, :html
 
-  alias BurpeeTrainerWeb.Fmt
+  alias BurpeeTrainerWeb.{Fmt, HomeCoachComponents}
   alias Phoenix.LiveView.JS
 
   # Where the chart's top (each type's goal) and bottom lines sit, in percent of its height.
   @plot_top 4
   @plot_bottom 96
 
-  # The day grid's weeks: as many as fit a phone, and as many as fit the 640px column.
-  @phone_weeks 18
-  @wide_weeks 34
+  # How many recent weeks the day grid holds: those that fit the column.
+  @grid_weeks 18
 
-  @doc "How many recent weeks the day grid holds: those of the widest screen."
-  def grid_weeks, do: @wide_weeks
+  def grid_weeks, do: @grid_weeks
 
   attr(:current_scope, :map, required: true)
   attr(:current_level, :atom, required: true)
   attr(:progress_summary, :any, required: true)
+  attr(:coach_goals, :any, required: true)
+  attr(:coach_status, :any, required: true)
   attr(:history_streak, :integer, required: true)
   attr(:history_error, :any, required: true)
   attr(:history_available?, :boolean, required: true)
@@ -33,6 +33,7 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
 
   attr(:history_weeks, :list, required: true)
   attr(:history_points, :map, required: true)
+  attr(:history_shown, :list, required: true, doc: "the types whose lines show")
   attr(:history_snapshot_now, :any, required: true)
   attr(:history_gauges, :list, required: true)
   attr(:history_selected_session, :any, required: true)
@@ -40,92 +41,71 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
 
   def panel(assigns) do
     ~H"""
-    <section id="home-history" aria-labelledby="home-history-heading" class="home-history">
-      <div
-        id="home-history-body"
-        class="home-history-body"
-      >
-        <div class="home-history-header">
-          <h1
-            id="home-history-heading"
-            tabindex="-1"
-            phx-mounted={JS.focus(to: "#home-history-heading")}
-            class="screen-heading"
-            aria-label={"Progress, #{Fmt.level(@current_level)}"}
-          >
-            <%!-- Progress is titled by where you stand: your level. --%>
-
-            <span id="history-level">{Fmt.level(@current_level)}</span>
-          </h1>
-          <%!-- Weeks in a row at 80 minutes; nothing while there is no run. --%>
-          <span
-            :if={@history_streak > 0}
-            id="history-streak"
-            class="history-streak"
-            title={"#{@history_streak} #{if(@history_streak == 1, do: "week", else: "weeks")} in a row at the weekly target"}
-            aria-label={"#{@history_streak} #{if(@history_streak == 1, do: "week", else: "weeks")} in a row at the weekly target"}
-          >
-            <span aria-hidden="true">{@history_streak}</span>
-            <.icon name="hero-fire" class="size-5" />
-          </span>
-        </div>
-        <.history_header
-          history_gauges={@history_gauges}
-          current_level={@current_level}
-          progress_summary={@progress_summary}
-        />
-        <p :if={@history_error} id="home-history-error" role="status">{@history_error}</p>
-        <%= if is_nil(@history_error) and @history_available? do %>
-          <.week_grid weeks={@history_grid_weeks} flame_arrival={@flame_arrival} />
-          <section
-            id="home-history-reps"
-            class="home-history-reps"
-            aria-labelledby="home-history-reps-heading"
-          >
-            <h2 id="home-history-reps-heading" class="home-history-trend-heading">
-              Reps per 20 minutes
-            </h2>
-            <.trend_chart
-              points={@history_points}
-              empty?={@history_empty?}
-              period_start={List.first(@history_weeks).start}
-              now={@history_snapshot_now}
-              gauges={@history_gauges}
-            />
-            <%!-- The session a point opened: when, its reps and time, and the bin. --%>
-            <table
-              :if={@history_selected_session}
-              id="home-history-opened"
-              class="home-history-table"
-            >
-              <caption class="sr-only">The session you opened</caption>
-              <tbody>
-                <.session_row
-                  id={"home-history-session-#{@history_selected_session.id}"}
-                  session={@history_selected_session}
-                  timezone={@current_scope.user.timezone}
-                  expanded?={true}
-                  confirm?={@history_confirm_delete?}
-                />
-              </tbody>
-            </table>
-          </section>
-        <% end %>
-        <p
-          :if={@history_empty? and is_nil(@history_error)}
-          id="home-history-empty"
-          class="home-history-empty"
+    <section id="home-history" aria-labelledby="home-history-heading" class="history">
+      <div class="history-title">
+        <%!-- Progress is titled by where you stand: your level. --%>
+        <h1
+          id="home-history-heading"
+          tabindex="-1"
+          phx-mounted={JS.focus(to: "#home-history-heading")}
+          class="home-title"
+          aria-label={"Progress, #{Fmt.level(@current_level)}"}
         >
-          <%= if @history_available? do %>
-            No sessions in this period.
-          <% else %>
-            No workouts yet. Complete a workout to begin tracking your training.
-          <% end %>
-        </p>
+          {Fmt.level(@current_level)}
+        </h1>
+        <%!-- Weeks in a row at 80 minutes; nothing while there is no run. --%>
+        <span
+          :if={@history_streak > 0}
+          id="history-streak"
+          class="history-streak"
+          role="img"
+          title={streak_label(@history_streak)}
+          aria-label={streak_label(@history_streak)}
+        >
+          <span aria-hidden="true">{@history_streak}</span>
+          <.icon name="hero-fire" class="size-5" />
+        </span>
       </div>
+      <HomeCoachComponents.look_back summary={@progress_summary} />
+      <HomeCoachComponents.goals coach_goals={@coach_goals} coach_status={@coach_status} />
+      <div id="progress-gauges" class="progress-gauges">
+        <.gauge :for={gauge <- @history_gauges} gauge={gauge} />
+      </div>
+      <p :if={@history_error} id="home-history-error" role="status">{@history_error}</p>
+      <%= if is_nil(@history_error) and @history_available? do %>
+        <section id="home-history-reps" aria-labelledby="home-history-reps-heading">
+          <h2 id="home-history-reps-heading">Reps per 20 minutes</h2>
+          <.trend_chart
+            points={@history_points}
+            shown={@history_shown}
+            empty?={@history_empty?}
+            period_start={List.first(@history_weeks).start}
+            now={@history_snapshot_now}
+            gauges={@history_gauges}
+          />
+          <%!-- The session a point opened: when, its reps and time, and the bin. --%>
+          <.session_row
+            :if={@history_selected_session}
+            session={@history_selected_session}
+            timezone={@current_scope.user.timezone}
+            confirm?={@history_confirm_delete?}
+          />
+        </section>
+        <.week_grid weeks={@history_grid_weeks} flame_arrival={@flame_arrival} />
+      <% end %>
+      <p
+        :if={not @history_available? and is_nil(@history_error)}
+        id="home-history-empty"
+        class="history-coach-summary"
+      >
+        No workouts yet. Complete a workout to begin tracking your training.
+      </p>
     </section>
     """
   end
+
+  defp streak_label(1), do: "1 week in a row at the weekly target"
+  defp streak_label(weeks), do: "#{weeks} weeks in a row at the weekly target"
 
   defp open_session, do: JS.push("history_session")
 
@@ -133,42 +113,26 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
   attr(:flame_arrival, :any, default: nil)
 
   # The days you trained, as GitHub draws contributions: a column a week from Monday, Monday on
-  # top, each day in its type's colour (split diagonally for both). A phone holds the latest
-  # 18 weeks and the 640px column 34; the cells stay square, so a wider screen shows more weeks.
+  # top, each day in its type's colour (split diagonally for both).
   defp week_grid(assigns) do
-    older = max(length(assigns.weeks) - @phone_weeks, 0)
-
-    assigns =
-      assign(assigns,
-        weeks: Enum.with_index(assigns.weeks, &{&1, &2 < older}),
-        phone_minutes: assigns.weeks |> Enum.drop(older) |> grid_minutes(),
-        wide_minutes: grid_minutes(assigns.weeks),
-        phone_weeks: length(assigns.weeks) - older,
-        wide_weeks: length(assigns.weeks)
-      )
-
     ~H"""
     <section :if={@weeks != []} id="home-history-weekly" aria-labelledby="home-history-weekly-heading">
-      <h2 id="home-history-weekly-heading">Days you trained</h2>
+      <div class="history-heading">
+        <h2 id="home-history-weekly-heading">Days you trained</h2>
+        <span>{grid_minutes(@weeks)} min in {length(@weeks)} weeks</span>
+      </div>
       <div id="home-history-week-grid" class="home-history-days">
         <span
-          :for={label <- ["", "Mon", "", "Wed", "", "Fri", "", "", ""]}
+          :for={label <- ["", "M", "", "W", "", "F", "", "", ""]}
           class="home-history-dayname"
           aria-hidden="true"
         >{label}</span>
-        <%= for {week, older?} <- @weeks do %>
-          <span
-            class={["home-history-month", older? && "home-history-days-older"]}
-            aria-hidden="true"
-          >{month_label(week)}</span>
+        <%= for week <- @weeks do %>
+          <span class="home-history-month" aria-hidden="true">{month_label(week)}</span>
           <span
             :for={day <- week.days}
             id={"home-history-day-#{Date.to_iso8601(day.date)}"}
-            class={[
-              "home-history-day",
-              day_kind(day),
-              older? && "home-history-days-older"
-            ]}
+            class={["home-history-day", day_kind(day)]}
             data-minutes={day.minutes}
             role={!day.future? && "img"}
             aria-label={!day.future? && day_title(day)}
@@ -182,7 +146,6 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
             id={week.target? && "home-history-flame-#{Date.to_iso8601(week.start)}"}
             class={[
               "home-history-flame",
-              older? && "home-history-days-older",
               week.target? && week.start == @flame_arrival && "home-history-flame-new"
             ]}
             data-step={week.streak_week && min(week.streak_week, 4)}
@@ -192,13 +155,11 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
           ><.icon :if={week.target?} name="hero-fire" class="home-history-flame-icon" /></span>
         <% end %>
       </div>
-      <div class="home-history-days-key">
-        <span class="home-history-days-phone">{@phone_minutes} min in {@phone_weeks} weeks</span>
-        <span class="home-history-days-wide">{@wide_minutes} min in {@wide_weeks} weeks</span>
-        <span class="home-history-days-scale" aria-hidden="true">
-          <i class="home-history-day-six"></i>Six-count <i class="home-history-day-seal"></i>Navy SEAL <i class="home-history-day-both"></i>Both
-        </span>
-      </div>
+      <p class="home-history-days-key" aria-hidden="true">
+        <span><i class="home-history-day-six"></i>Six-count</span>
+        <span><i class="home-history-day-seal"></i>Navy SEAL</span>
+        <span><i class="home-history-day-both"></i>Both</span>
+      </p>
     </section>
     """
   end
@@ -234,111 +195,57 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
   defp day_duration(seconds) when rem(seconds, 60) == 0, do: "#{div(seconds, 60)} min"
   defp day_duration(seconds), do: "#{div(seconds, 60)} min #{rem(seconds, 60)} sec"
 
-  attr(:history_gauges, :list, required: true)
-  attr(:current_level, :atom, required: true)
-  attr(:progress_summary, :any, required: true)
-
-  # The coach's look back at the history first, as the level's caption, then each burpee
-  # type's best in 20 minutes side by side. No look back, no line.
-  defp history_header(assigns) do
-    ~H"""
-    <header id="history-header" class="history-header">
-      <div
-        :if={match?(%{review: review} when is_binary(review), @progress_summary)}
-        class="history-look-back"
-      >
-        <p id="history-coach-summary" class="history-coach-summary">
-          <BurpeeTrainerWeb.HomeCoachComponents.summary_body
-            summary={@progress_summary}
-            field={:review}
-          />
-        </p>
-      </div>
-      <p class="history-best-label">Best in 20 minutes</p>
-      <div id="progress-gauges" class="progress-gauges">
-        <.gauge
-          :for={gauge <- @history_gauges}
-          gauge={gauge}
-          next={BurpeeTrainer.Levels.next(@current_level)}
-        />
-      </div>
-    </header>
-    """
-  end
-
   attr(:gauge, :map, required: true)
-  attr(:next, :atom, default: nil)
 
-  # One burpee type: its mark and name, its best, what the next level needs (ticked once the
-  # best is past it), then its goal, or the next goal to set. The next level is said here
-  # once, where it is measured. See docs/specs/2026-11-06-light-screens-design.md.
+  # One burpee type: a rule that fills towards its goal, its name, its best in 20 minutes and
+  # what that is measured against: the goal, or with none the reps of the next level.
   defp gauge(assigns) do
-    assigns = assign(assigns, :needs, needs(assigns.gauge, assigns.next))
+    assigns = assign(assigns, number: gauge_number(assigns.gauge), aim: aim(assigns.gauge))
 
     ~H"""
     <section
       id={"progress-gauge-#{@gauge.burpee_type}"}
-      class="progress-gauge"
+      class={["progress-gauge", "progress-key-#{series_class(@gauge.burpee_type)}"]}
       data-kind={@gauge.kind}
-      aria-label={type_sentence(@gauge.burpee_type)}
+      aria-label={"#{type_sentence(@gauge.burpee_type)}, best in 20 minutes"}
     >
-      <%!-- The key: the type's mark, as its line on the chart below. --%>
-      <p class={["progress-gauge-type", "progress-key-#{series_class(@gauge.burpee_type)}"]}>
-        {type_sentence(@gauge.burpee_type)}
-      </p>
-      <p class={["progress-gauge-number", @gauge.kind == :reached && "progress-gauge-met"]}>
-        {gauge_number(@gauge)}
-      </p>
-      <p :if={@needs} class="progress-gauge-needs" data-met={to_string(elem(@needs, 0))}>
-        <.icon :if={elem(@needs, 0)} name="hero-check" class="size-4" />
-        <span :if={elem(@needs, 0)} class="sr-only">Past it:</span>
-        {elem(@needs, 1)}
-      </p>
+      <div class="progress-gauge-rule" aria-hidden="true">
+        <span style={"width: #{filled(@number, @aim)}%"}></span>
+      </div>
+      <p>{type_sentence(@gauge.burpee_type)}</p>
+      <p class="progress-gauge-number">{@number || "–"}</p>
       <p :if={gauge_label(@gauge)} class="progress-gauge-label">{gauge_label(@gauge)}</p>
-      <%!-- When an honest course exists, when the target comes at this pace. --%>
-      <p
-        :if={@gauge.kind == :goal and @gauge.course}
-        class={["progress-course-caption", @gauge.course.on_course? && "progress-course-on"]}
-      >
-        {if(@gauge.course.on_course?, do: "On course for ", else: "At this pace, ")}{Calendar.strftime(
-          @gauge.course.projected_on,
-          "%-d %b"
-        )}
-      </p>
     </section>
     """
   end
 
-  defp gauge_number(%{kind: :none}), do: "–"
+  defp gauge_number(%{kind: :none}), do: nil
   defp gauge_number(%{kind: :first, reps: reps}), do: reps
   defp gauge_number(%{best: best}), do: best
 
-  defp gauge_label(%{kind: :goal, goal: goal}),
-    do: "Goal #{goal.burpee_count_target} #{Fmt.goal_by(goal)}"
+  defp aim(%{goal: goal}), do: goal.burpee_count_target
+  defp aim(%{next_level: {_level, reps}}), do: reps
+  defp aim(_gauge), do: nil
+
+  defp filled(number, aim) when is_integer(number) and is_integer(aim),
+    do: min(round(number / aim * 100), 100)
+
+  defp filled(_number, _aim), do: 0
+
+  defp gauge_label(%{kind: :goal} = gauge), do: "of #{aim(gauge)} #{Fmt.goal_by(gauge.goal)}"
 
   defp gauge_label(%{kind: :reached, reached_on: on}),
     do: "Reached #{Calendar.strftime(on, "%-d %b")}"
 
   defp gauge_label(%{kind: :first}), do: "First session"
   defp gauge_label(%{kind: :none}), do: "No sessions yet"
-  defp gauge_label(%{kind: :best}), do: nil
-
-  # What the next level needs of this type, and whether the best in 20 minutes is past it.
-  # A first session of another length says nothing about reps in 20 minutes.
-  defp needs(_gauge, nil), do: nil
-
-  defp needs(gauge, next) do
-    need = BurpeeTrainer.Levels.threshold(next, gauge.burpee_type)
-    best = Map.get(gauge, :best)
-    {is_integer(best) and best >= need, "#{level_label(next)} needs #{need}"}
-  end
-
-  defp level_label(level), do: level |> Fmt.level() |> String.replace_prefix("Level ", "")
+  defp gauge_label(gauge), do: if(aim = aim(gauge), do: "of #{aim}")
 
   defp type_sentence(:six_count), do: "Six-count"
   defp type_sentence(:navy_seal), do: "Navy SEAL"
 
   attr(:points, :map, required: true)
+  attr(:shown, :list, required: true)
   attr(:empty?, :boolean, required: true)
   attr(:period_start, :any, default: nil)
   attr(:now, :any, default: nil)
@@ -375,6 +282,10 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
         Map.merge(series, %{lo: lo, hi: hi})
       end)
 
+    # A line that is alone always shows, whatever was hidden while there were two.
+    plots =
+      Enum.map(plots, &Map.put(&1, :hidden?, length(plots) == 2 and &1.type not in assigns.shown))
+
     assigns =
       assign(assigns,
         plots: plots,
@@ -386,22 +297,29 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
     ~H"""
     <figure
       id="home-history-trend"
+      phx-hook="ChartDraw"
       phx-remove={removed_target_focus("home-history-trend")}
       class="home-history-trend"
       aria-labelledby="home-history-reps-heading"
     >
       <%= if @empty? or @plots == [] do %>
-        <p class="home-history-trend-empty">No measured sessions in this period.</p>
+        <p class="home-quiet">No measured sessions in this period.</p>
       <% else %>
-        <figcaption class="home-history-legend">
-          <span
+        <%!-- With both types, each name hides or shows its line; one type alone is only named. --%>
+        <div class="home-history-legend" role="group" aria-label="Lines shown">
+          <button
             :for={plot <- @plots}
+            id={"home-history-show-#{series_class(plot.type)}"}
+            type="button"
+            phx-click="history_toggle_type"
+            phx-value-type={plot.type}
+            disabled={length(@plots) == 1}
+            aria-pressed={to_string(plot.type in @shown or length(@plots) == 1)}
             class={["home-history-legend-item", "progress-key-#{series_class(plot.type)}"]}
           >
-            {plot.label}{if length(@plots) == 2,
-              do: if(plot.type == :six_count, do: ", left", else: ", right")}
-          </span>
-        </figcaption>
+            {plot.label}
+          </button>
+        </div>
         <div class="home-history-chart">
           <div
             :for={plot <- @plots}
@@ -412,6 +330,7 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
               plot.type == :six_count && "home-history-axis-left",
               plot.type == :navy_seal && "home-history-axis-right"
             ]}
+            data-hidden={plot.hidden?}
             aria-hidden="true"
           >
             <span style={"top: #{@plot_top}%"}>{plot.hi}</span>
@@ -435,8 +354,9 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
               />
               <polyline
                 :for={plot <- @plots}
-                class={"home-history-line-#{series_class(plot.type)}"}
-                stroke-dasharray={plot.type == :navy_seal && "5 4"}
+                class={["home-history-line", "progress-key-#{series_class(plot.type)}"]}
+                data-hidden={plot.hidden?}
+                stroke-dasharray={plot.type == :navy_seal && "4 3"}
                 points={plot.line}
                 fill="none"
                 stroke="currentColor"
@@ -444,7 +364,7 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
                 vector-effect="non-scaling-stroke"
               />
             </svg>
-            <%= for plot <- @plots do %>
+            <div :for={plot <- @plots} data-hidden={plot.hidden?} inert={plot.hidden?}>
               <button
                 :for={point <- plot.points}
                 id={"home-history-point-#{point.id}"}
@@ -459,7 +379,7 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
               >
                 <span aria-hidden="true"></span>
               </button>
-            <% end %>
+            </div>
           </div>
           <div class="home-history-months" aria-hidden="true">
             <span :for={{x, label} <- @months} style={"left: #{x}%"}>{label}</span>
@@ -470,73 +390,42 @@ defmodule BurpeeTrainerWeb.HomeHistoryComponents do
     """
   end
 
-  attr(:id, :string, required: true)
   attr(:session, BurpeeTrainer.Workouts.WorkoutSession, required: true)
-  attr(:expanded?, :boolean, required: true)
   attr(:timezone, :string, required: true)
-  attr(:confirm?, :boolean, default: false)
+  attr(:confirm?, :boolean, required: true)
 
-  # One row per session: its type in the chart's colour, when, its tags, reps and time.
-  # Tapping a row selects it and shows its trash icon; the first tap on the icon arms it,
-  # the second deletes.
-  def session_row(assigns) do
-    assigns =
-      assign(assigns,
-        display_name: display_name(assigns.session),
-        completion: local_completion(assigns.session, assigns.timezone),
-        tags: tags(assigns.session)
-      )
-
+  # The opened session: its name, reps and time, then when and its tags, and its trash. The
+  # first tap on the trash arms it, the second deletes.
+  defp session_row(assigns) do
     ~H"""
-    <tr
-      id={@id}
-      phx-remove={removed_target_focus(@id)}
-      class={["home-history-session-card", @expanded? && "home-history-session-selected"]}
+    <div
+      id="home-history-opened"
+      phx-remove={removed_target_focus("home-history-opened")}
+      class="history-session"
     >
-      <td colspan="3">
-        <div class="home-history-session-line">
-          <button
-            id={"home-history-inspect-#{@session.id}"}
-            type="button"
-            class="home-history-session-toggle"
-            phx-click={open_session()}
-            phx-value-id={@session.id}
-            phx-value-source="row"
-            aria-pressed={to_string(@expanded?)}
-          >
-            <span class="home-history-session-summary">
-              <span class={[
-                "home-history-session-name",
-                "progress-key-#{series_class(@session.burpee_type)}"
-              ]}>
-                {@display_name}
-              </span>
-              <small>
-                {@completion}<span :for={tag <- @tags} class="home-history-session-tag">{tag}</span>
-              </small>
-            </span>
-            <span class="home-history-session-reps">{@session.burpee_count_actual || "—"}</span>
-            <span class="home-history-session-time">
-              {Fmt.duration_sec(@session.duration_sec_actual)}
-            </span>
-          </button>
-          <button
-            :if={@expanded?}
-            id={"home-history-delete-#{@session.id}"}
-            type="button"
-            class={[
-              "home-icon-action home-history-session-delete",
-              @confirm? && "home-history-session-delete-armed"
-            ]}
-            phx-click={if(@confirm?, do: "history_delete_session", else: "history_confirm_delete")}
-            aria-label={if(@confirm?, do: "Confirm delete session", else: "Delete session")}
-            title={if(@confirm?, do: "Tap again to delete", else: "Delete")}
-          >
-            <.icon name="hero-trash" class="size-5" />
-          </button>
-        </div>
-      </td>
-    </tr>
+      <div id={"home-history-session-#{@session.id}"} class="history-session-text">
+        <p class="home-alternative-line">
+          <span class="home-alternative-name">{display_name(@session)}</span>
+          <span>{Fmt.duration_sec(@session.duration_sec_actual)}</span>
+        </p>
+        <p class="home-alternative-line home-quiet">
+          <span>
+            {Enum.join([local_completion(@session, @timezone) | tags(@session)], ", ")}
+          </span>
+          <span>{@session.burpee_count_actual || "—"} {Fmt.burpee_type_mid(@session.burpee_type)}</span>
+        </p>
+      </div>
+      <button
+        id={"home-history-delete-#{@session.id}"}
+        type="button"
+        class={["home-text-action home-icon-action", @confirm? && "history-delete-armed"]}
+        phx-click={if(@confirm?, do: "history_delete_session", else: "history_confirm_delete")}
+        aria-label={if(@confirm?, do: "Confirm delete session", else: "Delete session")}
+        title={if(@confirm?, do: "Tap again to delete", else: "Delete")}
+      >
+        <.icon name="hero-trash" class="size-5" />
+      </button>
+    </div>
     """
   end
 

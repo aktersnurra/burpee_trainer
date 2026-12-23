@@ -79,6 +79,8 @@ defmodule BurpeeTrainer.Mcp.WorkoutCardTest do
       changes = Enum.map(workout["sets"], &(&1["reps"] - &1["was"]))
       assert Enum.sum(changes) == workout["reps"] - previous["planned_reps"]
       assert workout["reps"] == Enum.sum(set_reps)
+      # The lines cover every set once, so a line's place says which sets it is.
+      assert workout["lines"] |> Enum.map(& &1["count"]) |> Enum.sum() == length(set_reps)
     end
   end
 

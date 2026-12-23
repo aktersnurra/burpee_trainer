@@ -17,7 +17,7 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
 
     assert has_element?(
              view,
-             "#home-page[data-home-state=planned] #home-action[data-primary-action=start]"
+             "#home-page[data-home-state=planned] ~ #nav-bar #home-action[data-primary-action=start]"
            )
 
     assert_primary(render(view), "planned", "start", "home-action")
@@ -37,7 +37,7 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
   test "with nothing planned Home is the library" do
     user = user_fixture()
     socket = mount_home(user)
-    assert_primary(render_home(socket), "library", "choose", "home-library")
+    assert_primary(render_home(socket), "library", "choose", "home-choose")
     assert socket.assigns.home_next == nil
   end
 
@@ -52,11 +52,10 @@ defmodule BurpeeTrainerWeb.HomeLiveStateTest do
     assert Workouts.current_started_session(Scope.for_user(user)) == nil
   end
 
-  test "done today renders exactly the existing History Insights link" do
+  test "a trained day keeps play as the way to another workout" do
     user = user_fixture()
     complete(user, @now, 1200)
-    socket = mount_home(user)
-    assert_primary(render_home(socket), "done_today", "insights", "home-history-toggle")
+    assert_primary(render_home(mount_home(user)), "done_today", "choose", "home-choose")
   end
 
   defp assert_primary(html, state, action, id) do

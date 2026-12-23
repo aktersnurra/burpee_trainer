@@ -2,7 +2,8 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
   use BurpeeTrainerWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
   import BurpeeTrainer.Fixtures
-  alias BurpeeTrainer.{Accounts, Repo}
+  alias BurpeeTrainer.{Accounts, Repo, Workouts}
+  alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Workouts.WorkoutPlan
 
   setup do
@@ -11,7 +12,7 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
     %{user: user}
   end
 
-  test "chooser soft deletes an owned selected workout without losing history", %{
+  test "archiving a queued workout takes it off Home and the library without losing history", %{
     conn: conn,
     user: user
   } do
@@ -56,25 +57,21 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
 
     queue_fixture(user, original)
     {:ok, view, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")
-    view |> element("#home-summary") |> render_click()
-    render_click(view, "open_chooser", %{})
-
-    # The first tap arms the trash; only the second deletes.
-    view |> element("#home-delete-workout-#{original.id}") |> render_click()
-    assert Repo.get!(WorkoutPlan, original.id).state == :published
-    view |> element("#home-delete-workout-#{original.id}") |> render_click()
+    assert has_element?(view, "#home-workout-name", original.name)
+    scope = Scope.for_user(user)
+    {:ok, _} = Workouts.archive_plan(scope, original.id)
     archived = Repo.get!(WorkoutPlan, original.id)
     assert archived.state == :archived
     assert archived.definition_json == original.definition_json
     assert archived.program_json == original.program_json
     assert archived.content_hash == original.content_hash
     assert Repo.get!(BurpeeTrainer.Workouts.WorkoutSession, used.id) == used
-    refute has_element?(view, "#home-alternative-plan-#{original.id}")
+    BurpeeTrainer.Home.broadcast_changed(scope)
     # The queued item's workout is gone, so Home passes it over: nothing is planned.
     assert has_element?(view, "#home-page[data-home-state=library]")
     refute has_element?(view, "#home-action")
     foreign = plan_fixture(user_fixture(), %{"definition" => definition, "state" => "published"})
-    for _ <- 1..2, do: render_click(view, "delete_workout", %{"id" => to_string(foreign.id)})
+    {:error, _} = Workouts.archive_plan(scope, foreign.id)
     assert Repo.get!(WorkoutPlan, foreign.id).state == :published
 
     {:ok, reloaded, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/")

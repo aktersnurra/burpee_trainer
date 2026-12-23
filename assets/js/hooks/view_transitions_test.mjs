@@ -52,9 +52,9 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a tap on a marked control moves the update it causes, then clears the direction", async () => {
   const f = fixture();
-  f.tap("rise");
+  f.tap("back");
   f.patch();
-  assert.deepEqual(f.log, [["transition", "rise", undefined, false], ["update", undefined, undefined, false]]);
+  assert.deepEqual(f.log, [["transition", "back", undefined, false], ["update", undefined, undefined, false]]);
 
   f.finish[0]();
   await settle();
@@ -84,7 +84,7 @@ test("the workout's name travels: named on its source before the update, on Home
 });
 
 test("unmarked taps, reduced motion and browsers without the API just update", () => {
-  for (const [opts, direction] of [[{}, null], [{ reduced: true }, "drop"], [{ api: false }, "drop"]]) {
+  for (const [opts, direction] of [[{}, null], [{ reduced: true }, "back"], [{ api: false }, "back"]]) {
     const f = fixture(opts);
     f.tap(direction, ".home-alternative-name");
     f.patch();

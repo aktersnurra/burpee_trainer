@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>This week</title>
 <style>
-:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;--six:#1f3f73;--seal:#86aee0;--seal-line:#5f8fcf}
-:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;--six:#8eabe3;--seal:#bad7ff;--seal-line:#bad7ff}
+:root{color-scheme:light;--f-bg:#FAF9F5;--f-text:#1F1E1D;--f-muted:#6B6A64;--f-fill:#EFEDE5;--f-line:#DAD8CF;--f-inv:#1F1E1D;--f-invt:#FAF9F5;--f-ring:#5e615b;}
+:root[data-theme="dark"]{color-scheme:dark;--f-bg:#262624;--f-text:#F5F4EE;--f-muted:#A8A59B;--f-fill:#32322F;--f-line:#45443F;--f-inv:#F5F4EE;--f-invt:#1F1E1D;--f-ring:#c9c6bb;}
 :root{--bg:var(--color-background-primary,var(--f-bg));--text:var(--color-text-primary,var(--f-text));--muted:var(--color-text-secondary,var(--f-muted));--fill:var(--color-background-secondary,var(--f-fill));--line:var(--color-border-secondary,var(--f-line));--inv:var(--color-background-inverse,var(--f-inv));--invt:var(--color-text-inverse,var(--f-invt));--ring:var(--color-ring-primary,var(--f-ring))}
 html,body{margin:0;background:transparent}
 body{color:var(--text);font-family:var(--font-sans,system-ui,sans-serif);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
@@ -17,34 +17,30 @@ button:active,a:active{transform:scale(.97);transition-duration:60ms}
 button:disabled{cursor:default;opacity:.5;transform:none}
 .card{font-variant-numeric:tabular-nums;padding:2px 10px 8px;overflow:hidden;max-width:480px;box-sizing:border-box}
 .card.wait{min-height:200px}
-.small{font-size:14px;line-height:1.4}
 .mute{color:var(--muted)}
-.lab{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.trk{height:2px;margin-top:8px;background:var(--line)}
-.trk i{display:block;height:100%;background:var(--text)}
-.days{display:grid;grid-template-columns:repeat(7,1fr);margin-top:18px;text-align:center}
-.days span{display:flex;flex-direction:column;align-items:center;gap:8px}
+.week{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;min-height:48px;color:var(--muted)}
+.week b{font-weight:600;color:var(--text)}
+.days{display:flex;gap:6px}
+.days>span{display:grid;justify-items:start;width:22px}
 .days .now{color:var(--text);font-weight:600}
-.days i{display:block;width:10px;height:10px;border-radius:5px;box-sizing:border-box}
-.days i.done{background:var(--c)}
-.days i.plan{box-shadow:inset 0 0 0 1.5px var(--l)}
-.days i.free{width:4px;height:4px;margin:3px;background:var(--line)}
-.hero{margin-top:36px;text-align:center}
-h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.9px;text-wrap:balance}
-.meta{margin-top:8px}
-.start{display:inline-flex;align-items:center;height:48px;margin-top:24px}
-.go{display:inline-flex;align-items:center;justify-content:center;width:112px;height:48px;margin:0 12px;border-radius:999px;background:var(--inv);color:var(--invt)}
+.mark{display:flex;align-items:center;height:24px;color:var(--muted);font-weight:400}
+.mark.done{color:var(--text)}
+.next{margin-top:24px}
+h2{margin:2px 0 4px;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
+.start{display:flex;align-items:center;height:48px;margin:20px 0 0 -11px}
+.go{display:inline-flex;align-items:center;justify-content:center;width:112px;height:48px;margin:0 8px;border-radius:999px;background:var(--inv);color:var(--invt)}
+.start .go:first-child{margin-left:11px}
 .go:focus-visible,.opt:focus-visible{border-radius:22px}
 .opt{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;color:var(--text)}
 .opt[aria-pressed="false"]{color:var(--muted)}
 .opt[aria-pressed="true"] .off,.opt[aria-pressed="false"] .on{display:none}
 .text{display:inline-flex;align-items:center;height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
-@media (hover:hover){.go:hover{opacity:.86}}
+@media (hover:hover){.go:hover{opacity:.86}.opt:hover{background:var(--fill)}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
 </head>
 <body>
-<section id="card" class="card wait" aria-label="This week"><p class="small mute">Reading the week</p></section>
+<section id="card" class="card wait" aria-label="This week"><p class="mute">Reading the week</p></section>
 <script>
 (function () {
   "use strict";
@@ -211,37 +207,28 @@ h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:
   function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function isoDay(number) { return new Date(number * 86400000).toISOString().slice(0, 10); }
 
-  // The week bar from the top of Home: minutes of the target, the dates, the line.
-  function bar(week) {
-    var from = new Date(week.start + "T00:00:00Z"), to = new Date((dayNumber(week.start) + 6) * 86400000);
-    var dates = from.getUTCMonth() === to.getUTCMonth()
-      ? from.getUTCDate() + "–" + to.getUTCDate() + " " + MONTHS[to.getUTCMonth()]
-      : shortDate(week.start) + " – " + to.getUTCDate() + " " + MONTHS[to.getUTCMonth()];
-    var share = week.minutes_target > 0 ? Math.min(100, week.minutes_done / week.minutes_target * 100) : 0;
-    return [
-      h("div", { class: "lab small mute" }, h("span", null, week.minutes_done + " / " + week.minutes_target + " min"), h("span", null, dates)),
-      h("div", { class: "trk", role: "img", "aria-label": week.minutes_done + " of " + week.minutes_target + " minutes done" }, h("i", { style: "width:" + share + "%" }))
-    ];
-  }
-
-  // Seven days: filled is a session done, a ring is one queued, a speck is a free day.
-  function days(data) {
+  // The week from the top of Home: a letter a day, under it a tick or the minutes planned, and
+  // the minutes done.
+  function weekRow(data) {
     var week = data.week, first = dayNumber(week.start);
-    var row = h("div", { class: "days small mute", role: "list", "aria-label": "The week by day" });
+    var row = h("div", { class: "days", role: "list", "aria-label": "The week by day" });
     for (var i = 0; i < 7; i++) {
       var iso = isoDay(first + i), on = data.sessions.filter(function (e) { return e.date === iso; });
-      var entry = on.filter(function (e) { return e.status === "done"; })[0] || on[0];
+      var done = on.some(function (e) { return e.status === "done"; });
+      var planned = on.reduce(function (sum, e) { return e.status === "done" ? sum : sum + e.minutes; }, 0);
       var weekdayIndex = new Date(iso + "T00:00:00Z").getUTCDay();
       var said = NAMES[weekdayIndex] + (iso === week.today ? ", today" : "") + ": " +
-        (entry ? (TYPES[entry.burpee_type] || "burpees") + ", " + count(entry.minutes, "minute", "minutes") + ", " + entry.status : "nothing");
-      var seal = entry && entry.burpee_type === "navy_seal";
+        (done ? "trained" : planned ? count(planned, "minute", "minutes") + " planned" : "nothing planned");
       row.appendChild(h("span", { class: iso === week.today ? "now" : null, role: "listitem", "aria-label": said },
-        LETTERS[weekdayIndex],
-        entry ? h("i", { class: entry.status === "done" ? "done" : "plan", style: "--c:var(--" + (seal ? "seal" : "six") + ");--l:var(--" + (seal ? "seal-line" : "six") + ")" })
-              : h("i", { class: "free" })));
+        h("span", { "aria-hidden": "true" }, LETTERS[weekdayIndex]),
+        h("span", { class: "mark" + (done ? " done" : ""), "aria-hidden": "true" }, done ? tick() : planned || null)));
     }
-    return row;
+    return h("div", { class: "week" }, row, h("p", null, h("b", null, week.minutes_done), " of " + week.minutes_target + " min"));
   }
+  function tick() {
+    return s("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2.5, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: "M4.5 12.75l6 6 9-13.5" }));
+  }
+  function minutes(seconds) { return Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : ""); }
 
   var PLAY = "M6 4.5v15a1 1 0 0 0 1.5.86l13-7.5a1 1 0 0 0 0-1.72l-13-7.5A1 1 0 0 0 6 4.5z";
 
@@ -281,14 +268,14 @@ h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:
     });
   }
 
-  // What is next, set as Home sets it: the day, the name, minutes and reps, play.
-  function hero(data) {
-    var next = data.next, week = data.week, box = h("div", { class: "hero" });
+  // What is next, set as Home sets it: the day, the name, the minutes and burpees, play.
+  function nextUp(data) {
+    var next = data.next, week = data.week, box = h("div", { class: "next" });
     if (next) {
       var workout = next.workout, icon = s("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" }, s("path", { d: PLAY }));
       box.appendChild(h("p", { class: "mute" }, dayLabel(next.item)));
       box.appendChild(h("h2", null, workout.name));
-      box.appendChild(h("p", { class: "meta mute" }, Math.round(workout.duration_sec / 60) + " min · " + count(workout.reps, "rep", "reps")));
+      box.appendChild(h("p", { class: "mute" }, minutes(workout.duration_sec) + ", " + workout.reps + " " + (TYPES[workout.burpee_type] || "burpees")));
       box.appendChild(h("div", { class: "start", role: "group", "aria-label": "Start" },
         state.start && option(OPTIONS[0], next),
         h("a", { class: "go", href: startUrl(next), target: "_blank", rel: "noopener", "aria-label": "Start " + workout.name, onclick: start }, icon),
@@ -299,8 +286,8 @@ h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:
     var met = week.minutes_target > 0 && week.minutes_done >= week.minutes_target;
     box.appendChild(h("p", { class: "mute" }, "This week"));
     box.appendChild(h("h2", null, met ? "Done" : "Nothing planned"));
-    var meta = [done ? count(done, "session", "sessions") : null, week.streak_weeks > 1 ? week.streak_weeks + " weeks in a row" : null].filter(Boolean).join(" · ");
-    if (meta) box.appendChild(h("p", { class: "meta mute" }, meta));
+    var meta = [done ? count(done, "session", "sessions") : null, week.streak_weeks > 1 ? week.streak_weeks + " weeks in a row" : null].filter(Boolean).join(", ");
+    if (meta) box.appendChild(h("p", { class: "mute" }, meta));
     return box;
   }
 
@@ -312,14 +299,13 @@ h2{margin:8px 0 0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:
       if (state.failed) {
         root.appendChild(h("p", null, "Couldn't show the week."));
         root.appendChild(h("button", { class: "text", type: "button", onclick: function () { state.failed = false; draw(); refresh(); } }, "Try again"));
-      } else root.appendChild(h("p", { class: "small mute" }, "Reading the week"));
+      } else root.appendChild(h("p", { class: "mute" }, "Reading the week"));
       return;
     }
 
     root.className = "card";
-    bar(data.week).forEach(function (node) { root.appendChild(node); });
-    root.appendChild(days(data));
-    root.appendChild(hero(data));
+    root.appendChild(weekRow(data));
+    root.appendChild(nextUp(data));
   }
 
   // Coming back to the chat, the card reads the week again.

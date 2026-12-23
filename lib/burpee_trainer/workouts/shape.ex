@@ -1,91 +1,84 @@
 defmodule BurpeeTrainer.Workouts.Shape do
   @moduledoc """
-  Pure: a workout's structure as a plain sentence, for an athlete who reads it at a glance:
-  its sets and the rest between them, such as `5 sets of 3 · 4:30 rest`. A workout with no
-  rest reads as its beat, `One rep every 27 s, all the way`. A value that varies reads as its
-  range. Rest is the whole pause between two sets: the tail of the last rep's beat and any
-  rest after it, as the table shows it.
+  Pure: a workout's structure as the athlete reads it, one line for each kind of set, in order:
+  how many, of how many reps, how often a rep starts and the rest after each. Sets that follow
+  each other and are the same share a line; the workout's last set joins them although nothing
+  rests after it. Rest is the whole pause between two sets: the tail of the last rep's beat and
+  any rest after it.
   """
 
-  @spec describe(map()) :: String.t() | nil
-  def describe(%{"events" => events}) when is_list(events) do
-    case sets(events) do
-      [] ->
-        nil
+  @type line :: %{
+          count: pos_integer(),
+          reps: pos_integer(),
+          every_ms: pos_integer(),
+          rest_sec: non_neg_integer() | nil
+        }
 
-      sets ->
-        if Enum.any?(events, &(&1["kind"] == "rest")),
-          do: [count(sets), rest(sets)] |> Enum.reject(&is_nil/1) |> Enum.join(" · "),
-          else: "One rep every #{every(sets)} s, all the way"
-    end
+  @doc "The lines of a definition's sets. `rest_sec` is nil for a line only the end follows."
+  @spec lines(map()) :: [line()]
+  def lines(%{"events" => events}) when is_list(events) do
+    events
+    |> sets()
+    |> Enum.reduce([], fn
+      %{reps: reps, every_ms: every, rest_sec: rest},
+      [%{reps: reps, every_ms: every} = line | lines]
+      when rest == line.rest_sec or is_nil(rest) ->
+        [%{line | count: line.count + 1} | lines]
+
+      set, lines ->
+        [Map.put(set, :count, 1) | lines]
+    end)
+    |> Enum.reverse()
   end
 
-  def describe(_definition), do: nil
+  def lines(_definition), do: []
 
-  # Each set with the pause that follows it, until the next set; the last has none.
+  @doc "The sets in a few words: `9 × 15`, or `19, 18, 17` for sets that differ."
+  @spec summary([line()]) :: String.t()
+  def summary(lines), do: Enum.map_join(lines, ", ", &sets_label/1)
+
+  @doc "A line's sets: `9 × 15`, or `19` for one set."
+  @spec sets_label(line()) :: String.t()
+  def sets_label(%{count: 1, reps: reps}), do: "#{reps}"
+  def sets_label(%{count: count, reps: reps}), do: "#{count} × #{reps}"
+
+  @doc "How often a rep starts, as it is felt: to a tenth under ten seconds, else to the second."
+  @spec every_label(line()) :: String.t()
+  def every_label(%{every_ms: ms}) when rem(ms, 1_000) == 0, do: "#{div(ms, 1_000)} s"
+  def every_label(%{every_ms: ms}), do: "#{:erlang.float_to_binary(ms / 1_000, [:short])} s"
+
+  # Each set with the pause that follows it; the last has none unless the workout ends on a rest.
   defp sets(events) do
-    {sets, _} =
+    trailing? = match?(%{"kind" => "rest"}, List.last(events))
+
+    sets =
       events
       |> Enum.drop_while(&(&1["kind"] != "work"))
-      |> Enum.reduce({[], nil}, fn
-        %{"kind" => "work"} = work, {sets, _} ->
-          {[%{work: work, rest_ms: tail_ms(work), last?: true} | mark_not_last(sets)], work}
+      |> Enum.reduce([], fn
+        %{"kind" => "work"} = work, sets ->
+          [%{reps: work["reps"], every_ms: beat(work["sec_per_rep"]), rest: tail(work)} | sets]
 
-        %{"kind" => "rest", "duration_sec" => seconds}, {[set | sets], work} ->
-          {[%{set | rest_ms: set.rest_ms + round(seconds * 1_000)} | sets], work}
-
-        _other, acc ->
-          acc
+        %{"kind" => "rest", "duration_sec" => seconds}, [set | sets] ->
+          [%{set | rest: set.rest + seconds} | sets]
       end)
 
-    sets = Enum.reverse(sets)
-    trailing? = List.last(events)["kind"] == "rest"
-    Enum.map(sets, &if(&1.last? and not trailing?, do: %{&1 | rest_ms: 0}, else: &1))
-  end
-
-  defp mark_not_last([set | rest]), do: [%{set | last?: false} | rest]
-  defp mark_not_last([]), do: []
-
-  defp tail_ms(work),
-    do: round((work["sec_per_rep"] - work["sec_per_burpee"]) * 1_000)
-
-  defp count([set]), do: "1 set of #{set.work["reps"]}"
-
-  defp count(sets) do
-    case sets |> Enum.map(& &1.work["reps"]) |> Enum.uniq() do
-      [reps] -> "#{length(sets)} sets of #{reps}"
-      reps -> "#{length(sets)} sets of #{Enum.min(reps)}–#{Enum.max(reps)}"
+    case sets do
+      [last | earlier] when not trailing? -> [%{last | rest: nil} | earlier]
+      sets -> sets
     end
+    |> Enum.reverse()
+    |> Enum.map(
+      &%{reps: &1.reps, every_ms: &1.every_ms, rest_sec: if(&1.rest, do: round(&1.rest))}
+    )
   end
 
-  # The beat as it is felt: to a tenth under ten seconds, else to the second.
-  defp every(sets),
-    do: sets |> Enum.map(&beat(&1.work["sec_per_rep"])) |> Enum.uniq() |> range(&seconds/1)
+  defp tail(work), do: work["sec_per_rep"] - work["sec_per_burpee"]
 
   defp beat(seconds) when seconds < 10, do: round(seconds * 10) * 100
   defp beat(seconds), do: round(seconds) * 1_000
 
-  # The rests between sets; the last set's pause is the end, not a rest.
-  defp rest(sets) do
-    case sets |> Enum.drop(-1) |> Enum.map(&round(&1.rest_ms / 1_000)) |> Enum.uniq() do
-      [] -> nil
-      [0] -> "no rest"
-      rests -> range(rests, &clock/1) <> " rest"
-    end
-  end
-
-  defp range([value], format), do: format.(value)
-
-  defp range(values, format),
-    do: format.(Enum.min(values)) <> "–" <> format.(Enum.max(values))
-
-  defp seconds(ms) when rem(ms, 1_000) == 0, do: "#{div(ms, 1_000)}"
-  defp seconds(ms), do: :erlang.float_to_binary(ms / 1_000, [:short])
-
-  @doc "Seconds as the athlete reads a rest: `45s` under a minute, else `4:30`."
+  @doc "Seconds as a clock, so rests line up: `0:45`, `4:30`."
   @spec clock(non_neg_integer()) :: String.t()
-  def clock(seconds) when seconds < 60, do: "#{seconds}s"
-
   def clock(seconds),
     do: "#{div(seconds, 60)}:#{String.pad_leading(Integer.to_string(rem(seconds, 60)), 2, "0")}"
 end

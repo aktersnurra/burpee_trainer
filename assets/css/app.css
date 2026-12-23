@@ -449,11 +449,6 @@ body {
   }
 }
 
-/* iPhone notch / home-bar safe area for the bottom tab bar */
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
 /* Hide scrollbars while keeping scroll functionality. */
 * {
   scrollbar-width: none;
@@ -666,7 +661,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .composer { position: relative; display: block; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--color-base-200); box-shadow: 0 1px 2px rgb(38 39 34 / .04); text-align: left; transition: border-color var(--motion-quick) ease; cursor: text; }
 .composer:focus-within { border-color: #918d83; }
 /* The box's border shows focus, so the text inside draws no ring of its own. */
-:is(.adaptive-home, #burpee-session, .composer) .composer textarea:focus-visible { outline: none; }
+:is(#burpee-session, .composer) .composer textarea:focus-visible { outline: none; }
 .composer :is(.fieldset, .fieldset > label) { display: block; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; }
 .composer .fieldset:focus-within { box-shadow: none; }
 .composer .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

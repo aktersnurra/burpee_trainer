@@ -283,7 +283,6 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
       flash={@flash}
       current_level={@current_level}
       current_scope={@current_scope}
-      navigation?={false}
     >
       <div
         id="video-session"

@@ -2,9 +2,10 @@ import "phoenix_html";
 import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 import topbar from "../vendor/topbar";
-import HomeGestures from "./hooks/home_gestures.mjs";
+import NavBar from "./hooks/nav_bar.mjs";
+import CoachLink from "./hooks/coach_link.mjs";
+import ChartDraw from "./hooks/chart_draw.mjs";
 import NumberNudge from "./hooks/number_nudge.mjs";
-import { registerHomeChooserFeedback } from "./hooks/home_chooser_feedback.mjs";
 import HomePendingSession from "./hooks/home_pending_session.mjs";
 import HomeStartChoice from "./hooks/home_start_choice.mjs";
 import { readStartChoices } from "./hooks/start_choices.mjs";
@@ -29,7 +30,9 @@ export function startApp(PoseTracker) {
 		// the device remembers them now, not as they were when the page loaded.
 		params: () => ({ _csrf_token: csrfToken, start_choices: readStartChoices() }),
 		hooks: {
-			HomeGestures,
+			NavBar,
+			CoachLink,
+			ChartDraw,
 			NumberNudge,
 			HomePendingSession,
 			HomeStartChoice,
@@ -55,7 +58,6 @@ export function startApp(PoseTracker) {
 		topbar.hide();
 	});
 
-	registerHomeChooserFeedback();
 	sessionCurtain();
 	savedTransition();
 	liveSocket.connect();

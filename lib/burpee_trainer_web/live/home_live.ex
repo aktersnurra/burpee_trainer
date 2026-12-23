@@ -11,7 +11,9 @@ defmodule BurpeeTrainerWeb.HomeLive do
   alias BurpeeTrainerWeb.{
     HomeScreen,
     HomeChooser,
+    HomeWorkoutComponents,
     HomeWorkspace,
+    NavBar,
     HomeCoach,
     HistoryScreen,
     HomeArrival,
@@ -50,12 +52,9 @@ defmodule BurpeeTrainerWeb.HomeLive do
         home_day_timer: nil,
         home_day_generation: 0,
         workspace_screen: :home,
-        home_focus_from: nil,
         home_arrival: nil,
         flame_arrival: nil
       )
-      |> stream_configure(:result_sessions, dom_id: &"home-result-session-#{&1.id}")
-      |> stream(:result_sessions, [])
       |> assign_home()
       |> HomeWorkspace.assign_workspace()
       |> HistoryScreen.initialize()
@@ -111,7 +110,7 @@ defmodule BurpeeTrainerWeb.HomeLive do
       assign(socket,
         workspace_screen: screen,
         history_open?: screen == :history,
-        home_focus_from: if(screen == :home and previous != :home, do: previous)
+        chooser_open?: false
       )
 
     case screen do
@@ -209,8 +208,8 @@ defmodule BurpeeTrainerWeb.HomeLive do
 
   def handle_event(event, params, socket)
       when event in [
-             "close_history",
              "history_session",
+             "history_toggle_type",
              "history_close_session",
              "history_confirm_delete",
              "history_cancel_delete",
@@ -240,22 +239,17 @@ defmodule BurpeeTrainerWeb.HomeLive do
       else: {:noreply, socket}
   end
 
-  def handle_event(_event, _params, %{assigns: %{workspace_screen: screen}} = socket)
-      when screen != :home, do: {:noreply, socket}
-
   def handle_event(event, params, %{assigns: %{home_state: state}} = socket)
       when event in [
              "close_chooser",
-             "delete_workout",
              "open_chooser",
              "select_alternative",
              "tab",
              "toggle_filters",
              "filter",
-             "reset_filters",
-             "toggle_group"
+             "reset_filters"
            ] do
-    if state == :library or match?({:planned, _}, state),
+    if pickable?(state),
       do: HomeChooser.handle_event(event, params, socket),
       else: {:noreply, socket}
   end
@@ -281,9 +275,9 @@ defmodule BurpeeTrainerWeb.HomeLive do
       _error ->
         {:noreply,
          socket
-         |> put_flash(:error, "That session cannot be resumed.")
          |> assign_home()
-         |> HomeWorkspace.assign_workspace()}
+         |> HomeWorkspace.assign_workspace()
+         |> assign(local_error: "That session cannot be resumed.")}
     end
   end
 
@@ -328,31 +322,25 @@ defmodule BurpeeTrainerWeb.HomeLive do
       {:ok, facts} ->
         state = Home.state(facts)
 
-        socket
-        |> assign(
+        assign(socket,
           home_facts: facts,
           home_state: state,
-          home_primary_action: BurpeeTrainer.Home.State.primary_action(state),
           slot: facts.slot,
           started_session: facts.started_session,
           home_upcoming: upcoming(socket.assigns.current_scope, state, facts.slot.slot_date),
           home_error: nil
         )
-        |> HomeScreen.assign_results(facts.results)
 
       {:error, :invalid_timezone} ->
-        socket
-        |> assign(
+        assign(socket,
           home_facts: nil,
           home_state: nil,
-          home_primary_action: nil,
           slot: nil,
           started_session: nil,
           home_upcoming: nil,
           history_available?: false,
           home_error: "Weekly progress is unavailable because your timezone could not be read."
         )
-        |> HomeScreen.assign_results(nil)
     end
   end
 
@@ -376,6 +364,10 @@ defmodule BurpeeTrainerWeb.HomeLive do
   defp screen(%{workspace_screen: :history} = assigns), do: HistoryScreen.screen(assigns)
   defp screen(%{workspace_screen: :home} = assigns), do: HomeScreen.screen(assigns)
 
+  # A session in progress is finished before another workout is picked.
+  defp pickable?({:resume, _session}), do: false
+  defp pickable?(state), do: not is_nil(state)
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -384,10 +376,30 @@ defmodule BurpeeTrainerWeb.HomeLive do
       current_scope={@current_scope}
       current_level={@current_level}
       current_page={@workspace_screen}
-      navigation?={false}
       flash?={false}
     >
       {screen(assigns)}
+      <HomeWorkoutComponents.chooser
+        chooser_open?={@chooser_open?}
+        active_tab={@active_tab}
+        filters_open?={@filters_open?}
+        filters={@filters}
+        current_level={@current_level}
+        alternatives_empty?={@alternatives_empty?}
+        alternatives_filtered_out?={@alternatives_filtered_out?}
+        alternatives={@streams.alternatives}
+        current_plan_id={@home_next && @home_next.workout.id}
+      />
+      <NavBar.nav_bar
+        screen={@workspace_screen}
+        home_state={@home_state}
+        today={@slot && @slot.slot_date}
+        chooser_open?={@chooser_open?}
+        start_choices={@start_choices}
+        start_client_session_id={@start_client_session_id}
+        coaches={@coaches}
+        message={@local_error}
+      />
     </Layouts.app>
     """
   end

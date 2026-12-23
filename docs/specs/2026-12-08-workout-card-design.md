@@ -9,14 +9,14 @@ card has run only against a stand-in host, not yet in Claude.
 Asked "what's today?", Claude answers with one sentence of why and a card the app draws inside
 the chat:
 
-- the day, the workout's name as the heading, and one line (minutes, reps, the change from
-  last time), centred as on Home;
+- the day, the workout's name as the heading, and one line, left-aligned as on Home (`20 min, 135
+  six-count, up from 126`), which opens the sets under it;
 - the path: reps per session of this goal so far, today as an open ring, and a dotted line
   from the goal's baseline to its target;
-- the reps in each minute of the workout as bars, so the work and the rests show at a glance
-  (a set's change from last time is in the open list);
-- centred: the play pill with the camera toggle on its left and the warm-up on its right; under them
-  "All 8 sets", which opens the list below.
+- the play pill with the camera toggle on its left and the warm-up on its right.
+
+It is Home's workout (`docs/specs/2026-12-23-bar-and-words-design.md`): the same words, the same
+table and two sizes of type.
 
 The toggles say how play starts the workout: a solid icon is on, an outline struck through
 is off. They begin as the
@@ -24,14 +24,14 @@ account last started a workout (on Home, or from a card), or as the owner told C
 this one ("with the camera today"). A tap changes this card only; play starts that way, sets
 the device's own toggles on Home to match, and the account remembers it.
 
-The open list shows each set's reps, work and rest. Under it is one sentence and up to two
-suggestions Claude wrote for the whole workout. A tap on a set shows that set's sentence and
-suggestions under its row. A tap on a suggestion sends it as the owner's message; Claude
-changes the workout through the queue tools and shows a new card. A long session folds equal
-sets into runs ("7–16"); a tap opens a run.
+Opened, Claude's sentence comes first, then a line for each run of equal sets (`9 × 15`, `was 14`
+when it changed, `every 5 s`, `1:06 rest`), a line each when they differ, then up to two
+suggestions for the whole workout. A tap on a line selects its sets, tells the model which, and
+shows what Claude wrote for them, if anything. A tap on a suggestion sends it as the owner's
+message; Claude changes the workout through the queue tools and shows a new card.
 
 A card that is no longer the plan has no play button and no suggestions: done ("Done, 43
-reps" and the path), left undone in an earlier week ("Not done"), replaced or skipped ("No
+six-count" and the path), left undone in an earlier week ("Not done"), replaced or skipped ("No
 longer planned"). A workout not done on its day keeps its play button until its week ends, as
 on Home.
 A past day shows its date. A card for a day other than today names the day.
@@ -71,7 +71,7 @@ The payload, built by a pure function from the queue item, its workout, the goal
 burpee type and the sessions since the goal's baseline:
 
 - `item`: id, date, status, the app's link (`/w/<id>`);
-- `workout`: name, minutes, reps, and each set's reps, work and rest;
+- `workout`: name, minutes, reps, each set's reps, work and rest, and the `lines` Home writes them in (`Shape.lines/1`);
 - `previous`: the last session of the same burpee type and length (within ten seconds,
   warm-ups left out) before the item's day: what was done, what was planned, and the
   planned reps per set. "Up from 40" is against what was planned then. A set carries `was`
@@ -97,7 +97,7 @@ What the card tells the host:
 |---|---|
 | taps play | opens `/w/<id>?camera=1&warmup=0` as its toggles stand (`ui/open-link`) |
 | taps a suggestion | sends its text as the owner's message (`ui/message`) |
-| taps a set | tells the model which set is selected (`ui/update-model-context`) |
+| taps a line of sets | tells the model which sets are selected (`ui/update-model-context`) |
 
 The runner a link opens (`/session/<id>?wait=1`) shows the workout's name and a play mark and
 starts on a tap: nobody has pressed play on that page yet, and the count-in would otherwise
@@ -123,16 +123,15 @@ refuses without it. The app stores it with the item (`queue_items.review`), retu
 Asked how the week is going, Claude calls `show_week` (no arguments) and the app draws a
 second card, `ui://burpee/week-card`:
 
-- the week bar from the top of Home: minutes done of the target, the week's dates, the line;
-- the seven days, a letter each with a mark under it in the type's colour: filled is a session
-  done, a ring is one queued, a speck is a free day. Today's letter is bold;
-- the next queued workout set as Home sets it, centred: the day ("Today", "From Monday"), the
-  name as the heading, minutes and reps, and the play pill with the camera toggle on its left and the
+- the week from the top of Home: a letter a day, today's in bold, under each a ✓ or the minutes
+  planned, and `20 of 80 min`;
+- the next queued workout set as Home sets it: the day ("Today", "From Monday"), the
+  name as the heading, minutes and burpees, and the play pill with the camera toggle on its left and the
   warm-up on its right, as on the workout card: they start as the account last started a workout and
   play opens the runner as they stand. With nothing queued it says "Nothing planned", or "Done"
   with the sessions and the streak once the target is met.
 
-Both cards use the app's own pieces (its week bar, heading, play pill and type colours) so
+Both cards use the app's own pieces (its week, heading, sets and play pill) so
 they read as the app; the font is the host's. What is not planned yet is Claude's to say.
 
 The payload (`Mcp.WeekCard`, `build/1` pure): `week` (start, today, minutes done and target,
@@ -159,7 +158,7 @@ day, never next week's; a tool test that `show_week` returns the owner's week an
 card, and that an empty week has no rows.
 
 A property for the payload function: differences against `previous` add up to the change in
-total reps. Folding sets into runs is the card's own drawing and has no test. Tool tests: `show_workout` and `get_workout_card`
+total reps, and the lines cover every set once. Tool tests: `show_workout` and `get_workout_card`
 refuse another user's item; a sentence that fails `Rationale` shows nothing. The card's
-accessibility contract (the play button's name, the expander's `aria-expanded`, the toggles' `aria-pressed`, 44px targets,
+accessibility contract (the play button's name, the total's `aria-expanded`, the toggles' `aria-pressed`, 44px targets,
 reduced motion) was checked by hand in a browser; the page has no automated test.

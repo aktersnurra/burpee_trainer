@@ -70,7 +70,7 @@ defmodule BurpeeTrainerWeb.HistoryWorkspaceTest do
     assert_in_delta String.to_float(left), max(4.0, min(96.0, expected)), 0.000001
   end
 
-  test "Escape lets go of an armed trash, then of the session, then leaves Progress",
+  test "Escape lets go of an armed trash, then of the session",
        %{conn: conn} do
     user = user_fixture()
 
@@ -92,24 +92,15 @@ defmodule BurpeeTrainerWeb.HistoryWorkspaceTest do
     {:ok, view, _} = live(init_test_session(conn, %{user_id: user.id}), ~p"/progress")
     view |> element("#home-history-point-#{saved.id}") |> render_click()
     trash = "#home-history-delete-#{saved.id}"
-    # Its trash shows in its row; nothing covers or locks the page.
     assert has_element?(view, trash)
-
-    refute has_element?(
-             view,
-             "[role=dialog], #home-history-body[inert], #home-history-close[inert]"
-           )
 
     view |> element(trash) |> render_click()
     view |> element("#history-page") |> render_keydown(%{"key" => "Escape"})
-    refute has_element?(view, "#{trash}.home-history-session-delete-armed")
+    refute has_element?(view, "#{trash}[aria-label='Confirm delete session']")
     assert has_element?(view, trash)
     view |> element("#history-page") |> render_keydown(%{"key" => "Escape"})
     refute has_element?(view, trash)
     assert BurpeeTrainer.Repo.reload!(saved) == saved
-    view |> element("#history-page") |> render_keydown(%{"key" => "Escape"})
-    assert_patch(view, "/")
-    assert has_element?(view, "#home-history-toggle[phx-mounted]")
   end
 
   test "malformed and unrelated route events are read-only", %{conn: conn} do

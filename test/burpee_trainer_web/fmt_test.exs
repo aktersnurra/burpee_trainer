@@ -11,15 +11,11 @@ defmodule BurpeeTrainerWeb.FmtTest do
     }
 
     assert Fmt.goal(goal, ~D[2026-10-12]) == "60 Navy SEAL burpees in 20 min by 1 Dec"
-    # The year shows only when it is not this one.
+    # The year shows only when the day and month could be another year's.
+    assert Fmt.goal(goal, ~D[2025-11-01] |> Date.add(100)) =~ ~r/by 1 Dec$/
     assert Fmt.goal(goal, ~D[2025-12-30]) == "60 Navy SEAL burpees in 20 min by 1 Dec 2026"
 
     assert Fmt.goal(%{goal | burpee_type: :six_count}, ~D[2026-10-12]) ==
              "60 six-count burpees in 20 min by 1 Dec"
-  end
-
-  test "a week reads as its dates, Monday to Sunday" do
-    assert Fmt.week(~D[2026-09-07]) == "7–13 Sep"
-    assert Fmt.week(~D[2026-09-28]) == "28 Sep – 4 Oct"
   end
 end

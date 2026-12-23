@@ -16,7 +16,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   end
 
   describe "arriving from a save" do
-    test "the week bar fills from where it stood, once", %{
+    test "the day's tick pops in, once", %{
       conn: conn,
       user: user
     } do
@@ -30,11 +30,12 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
       saved = free_form_session_fixture(user, %{duration_sec_actual: 600})
 
       {:ok, view, _} = live(conn, ~p"/?#{%{saved: saved.id}}")
-      assert has_element?(view, "#home-week-fill.home-week-fill-arrive[style*='--before: ']")
+      today = Date.day_of_week(DateTime.to_date(now))
+      assert has_element?(view, "#home-week-day-#{today}[data-done] .week-day-arrived")
 
       # Once it has played, the address loses the save, so a reload is an ordinary Home.
       assert_patch(view, ~p"/", 2_500)
-      refute has_element?(view, ".home-week-fill-arrive, .coach-week-done-mark-new")
+      refute has_element?(view, ".week-day-arrived")
     end
 
     test "another athlete's session, or no session, is an ordinary Home", %{
@@ -47,7 +48,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
       for saved <- [stranger.id, "not-a-session"] do
         {:ok, view, _} = live(conn, ~p"/?#{%{saved: saved}}")
         assert has_element?(view, "#home-done-today")
-        refute has_element?(view, ".home-week-fill-arrive, .coach-week-done-mark-new")
+        refute has_element?(view, ".week-day-arrived")
       end
     end
 
@@ -85,62 +86,102 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     free_form_session_fixture(user, %{duration_sec_actual: 1_200})
 
     {:ok, view, _} = live(conn, ~p"/")
-    assert has_element?(view, ~s(#home-ask-agent[href^="https://claude.ai/new?q=Review+today"]))
-    refute has_element?(view, "#home-coach-panel, #home-action")
+    assert has_element?(view, ~s(#nav-coach[href^="https://claude.ai/new?q=Review+today"]))
+    refute has_element?(view, "#home-action")
 
-    view |> element("#home-history-toggle") |> render_click()
-    assert has_element?(view, "#history-page #home-coach-note", "You held pace to the end.")
+    view |> element("#nav-progress") |> render_click()
+    assert has_element?(view, "#history-page #history-coach-summary", "You held pace to the end.")
   end
 
-  test "empty History opens from weekly progress without showing a dashboard", %{conn: conn} do
+  test "an empty Progress says so and shows no chart or days", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/")
-    assert has_element?(view, "#home-week-track")
-    assert has_element?(view, "#home-history-toggle[href='/progress']")
-
     view = history_route(conn, view)
     assert has_element?(view, "#home-history-empty")
-    refute has_element?(view, "#home-history-status, #home-history-weekly")
-    refute has_element?(view, "#home-history-reps")
-
-    # The week's progress stays on top; on History it is the way back Home.
-    assert has_element?(view, "#history-progress #home-week-track")
-    assert has_element?(view, "#history-progress #home-history-close[aria-label='Back to Home']")
-    refute has_element?(view, "#home-state-content")
-    view = home_route(conn, view)
-
-    assert has_element?(
-             view,
-             "#home-history-toggle[href='/progress'][aria-label='Open Progress']"
-           )
-
-    {:ok, linked_view, _} = live(conn, ~p"/progress")
-    assert has_element?(linked_view, "#home-history-empty")
+    refute has_element?(view, "#home-history-weekly, #home-history-reps")
+    home_route(conn, view)
   end
 
-  test "the camera and warmup toggles sit beside play, collapsed or expanded", %{
+  test "the bar is on both screens, says where you are, and names every control", %{
     conn: conn,
     user: user
   } do
     queue_fixture(user)
-    {:ok, view, _html} = live(conn, ~p"/")
+    {:ok, view, _} = live(conn, ~p"/")
+    controls = ~w[nav-home nav-workouts home-start-camera home-start-warmup home-action
+      nav-progress nav-coach]
 
-    for {id, choice, label, icon} <- [
-          {"home-start-camera", "camera", "Camera tracking", "hero-video-camera"},
-          {"home-start-warmup", "warmup", "Warmup", "hero-fire"}
-        ] do
-      selector =
-        ".home-workout-actions ##{id}[type=button][phx-hook=HomeStartChoice]" <>
-          "[phx-update=ignore][data-start-choice=#{choice}][aria-pressed]" <>
-          "[aria-label='#{label}'] .#{icon}"
-
-      assert has_element?(view, selector)
-      refute has_element?(view, "##{id}[inert]")
-      refute has_element?(view, "##{id}.home-expanded-action")
+    for {path, current} <- [{"/progress", "nav-progress"}, {"/", "nav-home"}] do
+      render_patch(view, path)
+      for id <- controls, do: assert(has_element?(view, "nav#nav-bar ##{id}[aria-label]"))
+      assert has_element?(view, "##{current}[aria-current=page]")
     end
 
+    render_click(view, "open_chooser", %{})
+    assert has_element?(view, "#nav-workouts[aria-current=true]")
+    refute has_element?(view, "#nav-home[aria-current]")
+  end
+
+  test "play starts the workout from Progress too", %{conn: conn, user: user} do
+    queue_fixture(user)
+    {:ok, view, _} = live(conn, ~p"/progress")
+    view |> element("#home-action") |> render_click()
+    session = Workouts.current_started_session(Scope.for_user(user))
+    assert_redirect(view, ~p"/session/#{session.id}")
+  end
+
+  test "a workout picked on Progress shows on Home", %{conn: conn, user: user} do
+    plan = plan_fixture(user)
+    {:ok, view, _} = live(conn, ~p"/progress")
+    view |> element("#nav-workouts") |> render_click()
+    view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
+    assert_patch(view, "/")
+    assert has_element?(view, "#home-workout-name", plan.name)
+    assert has_element?(view, "#home-alternatives-panel[hidden]")
+  end
+
+  test "after training play opens the library, and the workout picked there can be started", %{
+    conn: conn,
+    user: user
+  } do
+    plan = plan_fixture(user)
+    complete_history(user, DateTime.utc_now(:second), 1_200)
+    {:ok, view, _} = live(conn, ~p"/")
+    assert has_element?(view, "#home-done-today")
+    view |> element("#home-choose") |> render_click()
+    view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
+
+    assert has_element?(view, "#home-workout-name", plan.name)
+    view |> element("#home-action") |> render_click()
+    session = Workouts.current_started_session(Scope.for_user(user))
+    assert_redirect(view, ~p"/session/#{session.id}")
+  end
+
+  test "with a session in progress the library stays shut", %{conn: conn, user: user} do
+    plan = plan_fixture(user)
+    {:ok, _} = Workouts.start_plan(Scope.for_user(user), plan.id, Ecto.UUID.generate())
+    {:ok, view, _} = live(conn, ~p"/")
+    assert has_element?(view, "#nav-workouts[disabled]")
+    render_click(view, "open_chooser", %{})
+    assert has_element?(view, "#home-alternatives-panel[hidden]")
+  end
+
+  test "the sets open under the coach's reason; a workout picked by hand shows them at once", %{
+    conn: conn,
+    user: user
+  } do
+    plan = plan_fixture(user)
+    queue_fixture(user, plan, reason: "One more rep in each set.")
+    {:ok, view, _} = live(conn, ~p"/")
+    # Folded away, the sets are out of the keyboard's and the screen reader's way.
+    assert has_element?(view, "#home-summary[aria-expanded=false]")
+    assert has_element?(view, "#home-expansion-content[inert][aria-hidden=true] #home-sets")
     view |> element("#home-summary") |> render_click()
-    assert has_element?(view, "#home-start-camera")
-    assert has_element?(view, "#home-start-warmup")
+    assert has_element?(view, "#home-summary[aria-expanded=true]")
+    refute has_element?(view, "#home-expansion-content[inert]")
+
+    render_click(view, "select_alternative", %{"id" => "#{plan.id}", "kind" => "plan"})
+    refute has_element?(view, "#home-summary, #home-expansion-content[inert]")
+    assert has_element?(view, "#home-sets")
   end
 
   test "the start toggles render as this device remembers them, from the first paint", %{
@@ -168,14 +209,9 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-start-camera[aria-pressed=true]")
     assert has_element?(view, "#home-start-warmup[aria-pressed=false]")
 
-    # A tap on the device, then Progress and back: the toggles come back as they were left.
-    render_hook(view, "start_choice", %{"choice" => "warmup", "pressed" => true})
-    render_patch(view, "/progress")
-    render_patch(view, "/")
-    assert has_element?(view, "#home-start-camera[aria-pressed=true]")
-    assert has_element?(view, "#home-start-warmup[aria-pressed=true]")
-
     # The account remembers the last choice, for the workout card in Claude.
+    render_hook(view, "start_choice", %{"choice" => "warmup", "pressed" => true})
+
     assert BurpeeTrainer.Accounts.start_choices(BurpeeTrainer.Accounts.Scope.for_user(user)) ==
              %{"camera" => true, "warmup" => true}
   end
@@ -198,7 +234,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
     assert has_element?(view, "#home-alternatives-toolbar ~ #home-alternatives")
     assert has_element?(view, "#home-tab-workouts[role=tab][aria-selected=true]")
-    assert has_element?(view, "#home-week-track[role=progressbar][aria-valuemax='4800']")
     view |> element("#home-tab-videos") |> render_click()
 
     empty_text =
@@ -257,8 +292,8 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
     assert has_element?(
              view,
-             "#home-alternative-plan-#{plan.id} .home-alternative-metadata",
-             "#{plan.target_reps} reps"
+             "#home-alternative-plan-#{plan.id}",
+             "#{plan.target_reps} six-count"
            )
 
     view |> element("#home-alternative-plan-#{plan.id}-select") |> render_click()
@@ -270,8 +305,8 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
     assert has_element?(
              view,
-             "#home-alternative-video-#{video.id} .home-alternative-metadata",
-             "20 min · 60 reps"
+             "#home-alternative-video-#{video.id}",
+             "60 six-count"
            )
 
     # A video without a known count has no level, so it is not listed.
@@ -281,25 +316,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     session = Workouts.current_started_session(Scope.for_user(user))
     assert session.workout_video_id == video.id
     assert_redirect(view, ~p"/videos/#{video.id}/session/#{session.id}")
-  end
-
-  test "chooser close hides the client-opened dialog and returns focus to Home", %{
-    conn: conn,
-    user: user
-  } do
-    queue_fixture(user)
-    {:ok, view, _} = live(conn, ~p"/")
-    render_click(view, "open_chooser", %{})
-    doc = render(view) |> LazyHTML.from_fragment()
-
-    [close] = doc |> LazyHTML.query("#home-chooser-close") |> LazyHTML.attribute("phx-click")
-
-    assert [
-             ["set_attr", %{"attr" => ["hidden", ""], "to" => "#home-alternatives-panel"}],
-             ["remove_attr", %{"attr" => "inert"}],
-             ["focus", %{"to" => "#home-summary, #home-library"}],
-             ["push", %{"event" => "close_chooser"}]
-           ] = Jason.decode!(close)
   end
 
   test "Start reuses the rendered token for duplicate delivery and rejects a forged token", %{
@@ -349,19 +365,8 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-history-trend")
     # A point opens its session under the chart: the row has the numbers.
     view |> element("#home-history-point-#{saved.id}") |> render_click()
-    assert has_element?(view, "#home-history-inspect-#{saved.id}[aria-pressed=true]")
-
-    assert has_element?(
-             view,
-             "#home-history-inspect-#{saved.id} .home-history-session-reps",
-             "20"
-           )
-
-    assert has_element?(
-             view,
-             "#home-history-inspect-#{saved.id} .home-history-session-time",
-             "1:20:00"
-           )
+    assert has_element?(view, "#home-history-session-#{saved.id}", "20 six-count")
+    assert has_element?(view, "#home-history-session-#{saved.id}", "1:20:00")
 
     assert Repo.reload!(saved) == saved
   end
@@ -382,24 +387,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     refute has_element?(view, "#home-history-delete-#{saved.id}")
   end
 
-  test "the day grid shows each day's type and minutes above the chart", %{
-    conn: conn,
-    user: user
-  } do
-    saved = complete_history(user, DateTime.utc_now(:second), 1_200)
-    {:ok, view, _} = live(conn, ~p"/")
-    view = history_route(conn, view)
-    day = Date.to_iso8601(DateTime.to_date(saved.completed_at))
-
-    assert has_element?(
-             view,
-             "#home-history-day-#{day}[data-minutes='20'][role=img][aria-label$='Six-count, 20 min']"
-           )
-
-    # The grid comes before the chart.
-    assert has_element?(view, "#home-history-weekly + #home-history-reps #home-history-trend")
-  end
-
   test "History deletion requires confirmation and refreshes owned progress", %{
     conn: conn,
     user: user
@@ -416,26 +403,23 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
     assert has_element?(
              view,
-             "#{trash}.home-history-session-delete-armed[aria-label='Confirm delete session']"
+             "#{trash}[aria-label='Confirm delete session']"
            )
 
-    view |> element("#home-history-inspect-#{saved.id}") |> render_click()
+    view |> element("#home-history-point-#{saved.id}") |> render_click()
     refute has_element?(view, trash)
     assert Repo.reload!(saved) == saved
     view |> element("#home-history-point-#{saved.id}") |> render_click()
-    refute has_element?(view, "#{trash}.home-history-session-delete-armed")
+    refute has_element?(view, "#{trash}[aria-label='Confirm delete session']")
     view |> element(trash) |> render_click()
     view |> element(trash) |> render_click()
-    refute has_element?(view, "#home-history-close[inert]")
-    refute has_element?(view, "#home-history-body[inert]")
     assert Repo.get(WorkoutSession, saved.id) == nil
     assert Repo.reload!(foreign) == foreign
-    refute has_element?(view, "#home-history-inspect-#{saved.id}")
+    refute has_element?(view, "#home-history-session-#{saved.id}")
     assert has_element?(view, "#home-history-empty")
     refute has_element?(view, "#home-history-weekly")
-    assert has_element?(view, "#home-history-close")
     view = home_route(conn, view)
-    assert has_element?(view, "#home-week-track[aria-valuenow='0']")
+    assert has_element?(view, "#home-week-duration", "0 of 80 min")
   end
 
   test "Home priority renders done today before week complete", %{conn: conn, user: user} do
@@ -472,7 +456,7 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     for id <- ~w[home-start-camera home-start-warmup] do
       assert has_element?(
                view,
-               ".home-resume-actions ##{id}[phx-hook=HomeStartChoice][phx-update=ignore]"
+               "#nav-bar ##{id}[phx-hook=HomeStartChoice][phx-update=ignore]"
              )
     end
 
@@ -505,39 +489,13 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     assert has_element?(view, "#home-summary")
     view |> element("#home-summary") |> render_click()
     assert has_element?(view, "#home-expansion[data-open='true']")
-    assert has_element?(view, "#home-inspection")
+    assert has_element?(view, "#home-sets")
     assert has_element?(view, "#home-action[aria-label='Start workout'] .hero-play-solid")
     assert Workouts.current_started_session(Scope.for_user(user)) == nil
     assert Repo.aggregate(WorkoutSession, :count) == 0
   end
 
-  test "expansion preserves DOM for both transition directions", %{conn: conn, user: user} do
-    queue_fixture(user)
-    {:ok, view, _} = live(conn, ~p"/")
-    assert has_element?(view, "#home-expansion[data-open='false']")
-    assert has_element?(view, "#home-expansion-content[inert][aria-hidden='true']")
-    refute has_element?(view, "#desktop-home-nav")
-    # Switch opens a dialog outside the collapsed, inert content.
-    render_click(view, "open_chooser", %{})
-    assert has_element?(view, "#home-alternatives-panel[role=dialog]:not([hidden])")
-    refute has_element?(view, "#home-expansion-content[inert] #home-alternatives-panel")
-    view |> element("#home-chooser-close") |> render_click()
-    view |> element("#home-summary") |> render_click()
-    assert has_element?(view, "#home-expansion[data-open='true']")
-    refute has_element?(view, "#home-expansion-content[inert]")
-
-    assert has_element?(
-             view,
-             "#home-action[type=button][aria-label='Start workout'] .hero-play-solid"
-           )
-
-    view |> element("#home-summary") |> render_click()
-    assert has_element?(view, "#home-expansion-content[inert]")
-    assert has_element?(view, "#home-inspection")
-    assert Repo.aggregate(WorkoutSession, :count) == 0
-  end
-
-  test "History opening moves focus to its heading and closing restores Home and focus",
+  test "History opening moves focus to its heading and going Home restores it as it was",
        %{
          conn: conn,
          user: user
@@ -546,7 +504,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     {:ok, view, _} = live(conn, ~p"/")
     before = :sys.get_state(view.pid).socket
 
-    assert has_element?(view, "#home-history-toggle[href='/progress'][data-phx-link=patch]")
     view = history_route(conn, view)
     assert view.pid == before.root_pid
     html = render(view) |> LazyHTML.from_fragment()
@@ -555,21 +512,11 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
       LazyHTML.query(html, "#home-history-heading") |> LazyHTML.attribute("phx-mounted")
 
     assert [["focus", %{"to" => "#home-history-heading"}]] = Jason.decode!(commands)
-    assert has_element?(view, "#history-page[phx-window-keydown=close_history][phx-key=Escape]")
-    assert has_element?(view, "#home-history-close[phx-click=close_history]")
-    refute has_element?(view, "#home-state-content")
+    refute has_element?(view, "#home-page")
     view = home_route(conn, view)
     refute has_element?(view, "#home-history")
-    assert has_element?(view, "#home-state-content:not([hidden]):not([inert])")
+    assert has_element?(view, "#home-page")
 
-    [commands] =
-      render(view)
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("#home-history-toggle")
-      |> LazyHTML.attribute("phx-mounted")
-
-    assert [["focus", %{"to" => "#home-history-toggle"}]] = Jason.decode!(commands)
-    assert has_element?(view, "#home-history-toggle[aria-label='Open Progress']")
     after_close = :sys.get_state(view.pid).socket
     assert_workspace_unchanged(before, after_close)
     assert after_close.redirected == nil
@@ -645,15 +592,14 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     refute has_element?(view, "#home-action, #home-other-workouts")
 
     view = history_route(conn, view)
-    refute has_element?(view, "#home-state-content")
-    assert has_element?(view, "#home-history-close[phx-click=close_history]")
+    refute has_element?(view, "#home-page")
 
     for row <- [first, second] do
       assert has_element?(view, "#home-history-point-#{row.id}")
     end
 
     view = home_route(conn, view)
-    assert has_element?(view, "#home-state-content:not([hidden]):not([inert])")
+    assert has_element?(view, "#home-page")
   end
 
   test "unfinished session stays reachable even after today's target", %{
@@ -714,15 +660,15 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
   end
 
   defp history_route(_conn, view) do
-    view |> element("#home-history-toggle") |> render_click()
+    view |> element("#nav-progress") |> render_click()
     assert_patch(view, "/progress")
-    refute has_element?(view, "#home-state-content")
+    refute has_element?(view, "#home-page")
     assert has_element?(view, "#home-history-heading[tabindex='-1'][phx-mounted]")
     view
   end
 
   defp home_route(_conn, view) do
-    view |> element("#home-history-close") |> render_click()
+    view |> element("#nav-home") |> render_click()
     assert_patch(view, "/")
     view
   end
@@ -732,7 +678,6 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
       :home_next,
       :start_client_session_id,
       :expanded?,
-      :expanded_groups,
       :active_tab,
       :started_session,
       :slot
@@ -751,18 +696,12 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
 
     assert has_element?(
              view,
-             "#home-history-inspect-#{tagged.id} .home-history-session-tag",
-             "Heat"
-           )
-
-    assert has_element?(
-             view,
-             "#home-history-inspect-#{tagged.id} .home-history-session-tag",
-             "Low energy"
+             "#home-history-session-#{tagged.id}",
+             "Heat, Low energy"
            )
 
     view |> element("#home-history-point-#{plain.id}") |> render_click()
-    refute has_element?(view, "#home-history-inspect-#{plain.id} .home-history-session-tag")
+    refute has_element?(view, "#home-history-session-#{plain.id}", "Heat")
   end
 
   defp complete_history(user, completed_at, duration_sec, attrs \\ []) do
@@ -781,7 +720,4 @@ defmodule BurpeeTrainerWeb.HomeLiveTest do
     |> struct!(attrs)
     |> Repo.insert!()
   end
-
-  # Catch-up candidates need a real prior best, without crediting this week's target.
-  # Two sets of five at the wizard's default pace; the rest between them is computed.
 end

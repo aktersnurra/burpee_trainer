@@ -9,25 +9,31 @@ defmodule BurpeeTrainer.Home.StateTest do
           home_state <- member_of([:workout_needed, :done_today, :week_complete]),
           started_id <- one_of([constant(nil), positive_integer()]),
           next_id <- one_of([constant(nil), positive_integer()]),
+          again_id <- one_of([constant(nil), positive_integer()]),
           result_id <- positive_integer()
         ) do
       %Facts{
         slot: %{home_state: home_state},
         week_left: 0,
+        days: [],
         started_session: started_id && %{id: started_id},
         next: next_id && %Next{item: %{id: next_id}, workout: %{id: next_id}},
+        again: again_id && %Next{item: %{id: again_id}, workout: %{id: again_id}},
         results: %{today: [%{id: result_id}], week: []}
       }
     end
   end
 
-  property "a session in progress comes first, then a trained day, then the queue, then the library" do
+  property "a session in progress comes first, then a trained day unless another was picked for it, then the queue, then the library" do
     check all(facts <- facts_gen()) do
       state = State.derive(facts)
 
       cond do
         facts.started_session ->
           assert state == {:resume, facts.started_session}
+
+        facts.slot.home_state == :done_today and facts.again ->
+          assert state == {:planned, facts.again}
 
         facts.slot.home_state == :done_today ->
           assert state == {:done_today, facts.results}
@@ -38,8 +44,6 @@ defmodule BurpeeTrainer.Home.StateTest do
         true ->
           assert state == :library
       end
-
-      assert State.primary_action(state) in [:resume, :start, :choose, :insights]
     end
   end
 
@@ -55,7 +59,9 @@ defmodule BurpeeTrainer.Home.StateTest do
         },
         started_session: nil,
         next: nil,
+        again: nil,
         week_left: left,
+        days: [],
         results: %{today: [], week: []}
       }
 
