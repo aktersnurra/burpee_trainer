@@ -68,7 +68,7 @@ defmodule BurpeeTrainerWeb.Flows.ArchiveFlowTest do
     assert Repo.get!(BurpeeTrainer.Workouts.WorkoutSession, used.id) == used
     BurpeeTrainer.Home.broadcast_changed(scope)
     # The queued item's workout is gone, so Home passes it over: nothing is planned.
-    assert has_element?(view, "#home-page[data-home-state=library]")
+    assert has_element?(view, "#home-page[data-home-state=unplanned]")
     refute has_element?(view, "#home-action")
     foreign = plan_fixture(user_fixture(), %{"definition" => definition, "state" => "published"})
     {:error, _} = Workouts.archive_plan(scope, foreign.id)

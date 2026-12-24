@@ -55,7 +55,7 @@ Deletes are their own tools and never side effects of something else.
 
 | Tool | Does |
 |---|---|
-| `get_week` | this week's minutes against 80, the window (done and left), streak, level |
+| `get_week` | this week's minutes against 80, the window (done and left), whether they chose to finish it short, streak, level |
 | `query_history` | sessions matching filters (below), newest first, paged |
 | `get_session` | one completed session by id, with its sets (below) |
 | `history_stats` | per-week or per-month totals for the same filters (below) |

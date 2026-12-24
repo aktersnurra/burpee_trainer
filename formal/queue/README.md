@@ -3,7 +3,7 @@
 `Queue.tla` models one day's queue: the coach schedules and skips through MCP, the owner
 picks by hand, starts, saves and discards, on two screens at once (a phone and a desktop, two
 tabs, a link opened twice). It covers `BurpeeTrainer.Queue` (`schedule/2`, `start/3`,
-`skip/2`, `complete_for_session/1`, `release_for_session/1`) and the session transactions in
+`skip/2`, `move_missed/3`, `complete_for_session/1`, `release_for_session/1`) and the session transactions in
 `Workouts` that call it.
 
 ## What is checked, and by what
@@ -15,6 +15,10 @@ tabs, a link opened twice). It covers `BurpeeTrainer.Queue` (`schedule/2`, `star
 | `NoStraySession`: a session in progress belongs to the item it was started from, unless that item was skipped or replaced meanwhile | interleaving | TLC |
 | `OneSessionPerItem`: an item is never in progress twice | interleaving | TLC |
 | the code does what the model's actions say | implementation | `test/burpee_trainer/queue_test.exs`; nothing proves it |
+
+A missed day's move (`move_missed/3`) is one transaction that changes dates, which are not
+modelled, and skips what is left without a day: the model's `CoachSkips`, whoever does it. The
+code does it only while no session is in progress.
 
 Not modelled: dates and the week, the workout itself, edits that repoint an item, more than
 one user. A screen is taken to be able to start an item whenever the item is planned, since

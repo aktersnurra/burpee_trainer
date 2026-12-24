@@ -16,10 +16,11 @@ defmodule BurpeeTrainer.Mcp.Tools.GetQueue do
       "The athlete's queue of dated workouts from a day on (today when from is left out): " <>
         "each with its id, date, workout, who queued it (source coach or manual, and the " <>
         "agent), the reason and your review of it, and its status: planned, done (with session_id), undone (the " <>
-        "athlete picked another workout in its place) or skipped. " <>
-        "Home shows the first planned item of this week, a missed day's included, so a " <>
-        "workout stays next until it is done, you skip it (skip_queue_item) or the week " <>
-        "ends. When you mention a queued workout, link " <>
+        "athlete picked another workout in its place) or skipped (by you, or by the app when " <>
+        "missed days left it no day before the week ended). " <>
+        "Home shows the first planned item of this week. A workout not done on its day " <>
+        "moves to the next day by itself and pushes the ones after it, one a day, so its " <>
+        "date here is the day it is for now. When you mention a queued workout, link " <>
         "to it as /w/<id> on the app's host, or /w/today for today's."
 
   def schema,
@@ -211,7 +212,7 @@ defmodule BurpeeTrainer.Mcp.Tools.QueueWorkout do
 end
 
 defmodule BurpeeTrainer.Mcp.Tools.SkipQueueItem do
-  @moduledoc "MCP tool: the agent gives up a planned item, a missed day's for one."
+  @moduledoc "MCP tool: the agent gives up a planned item."
   @behaviour BurpeeTrainer.Coach.Tool
   alias BurpeeTrainer.Coach.Tool
   alias BurpeeTrainer.Home
@@ -222,7 +223,7 @@ defmodule BurpeeTrainer.Mcp.Tools.SkipQueueItem do
 
   def description,
     do:
-      "Mark a planned queue item skipped: a missed day's, or one you are replacing. It stays " <>
+      "Mark a planned queue item skipped, one you are replacing for instance. It stays " <>
         "in the queue as skipped. To move a workout to another day, skip it and queue it " <>
         "again with queue_workout. Only planned items can be skipped."
 

@@ -72,7 +72,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert_redirect(view, ~p"/session/#{started.id}")
   end
 
-  test "deleting the only completion with nothing planned returns Home to the library", %{
+  test "deleting the only completion with nothing planned returns Home to the unplanned week", %{
     conn: conn,
     user: user
   } do
@@ -81,7 +81,7 @@ defmodule BurpeeTrainerWeb.WorkspaceReentryTest do
     assert has_element?(view, "#home-done-today")
     delete_completion(view, saved)
     close_history(view)
-    assert has_element?(view, "#home-page[data-home-state=library]")
+    assert has_element?(view, "#home-page[data-home-state=unplanned]")
     assert Workouts.list_sessions(Scope.for_user(user)) == []
   end
 

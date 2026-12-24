@@ -1,10 +1,15 @@
 defmodule BurpeeTrainerWeb.HomeChooser do
-  @moduledoc "The library: its tabs, filters and list, and what a tap on a row does; an ordinary module."
+  @moduledoc """
+  The library: its tabs, filters and list, and what a tap on a row does; an ordinary module.
+  A tap picks today's workout. Planning the week by hand (`plan_day` holds the day), it queues
+  the workout for that day and moves to the next one free, until the week's minutes are planned.
+  """
 
   use BurpeeTrainerWeb, :html
   import Phoenix.LiveView
   alias BurpeeTrainer.{Queue, Workouts}
   alias BurpeeTrainer.Coach.Catalog
+  alias BurpeeTrainer.Home.State
   alias BurpeeTrainer.Queue.Draft
   alias BurpeeTrainer.Workouts.{Shape, WorkoutPlan, WorkoutVideo}
   alias BurpeeTrainerWeb.{HomeWorkspace, HomeLive}
@@ -12,12 +17,52 @@ defmodule BurpeeTrainerWeb.HomeChooser do
   def handle_event("open_chooser", _, socket) do
     {:noreply,
      socket
-     |> assign(chooser_open?: true, local_error: nil)
+     |> assign(chooser_open?: true, plan_day: nil, local_error: nil)
      |> refresh_alternatives()}
   end
 
+  def handle_event("plan_week", _, socket) do
+    a = socket.assigns
+    first = State.next_to_plan(a.home_facts, Date.add(a.slot.slot_date, -1))
+
+    {:noreply,
+     socket
+     |> assign(chooser_open?: true, plan_day: first, local_error: nil)
+     |> refresh_alternatives()}
+  end
+
+  # A tap on a day plans that one next; a day already planned by hand gets another workout.
+  def handle_event("plan_day", %{"date" => raw}, %{assigns: %{plan_day: %Date{}}} = socket)
+      when is_binary(raw) do
+    with {:ok, date} <- Date.from_iso8601(raw),
+         true <- Enum.any?(State.days_left(socket.assigns.home_facts), &(&1.date == date)) do
+      {:noreply, assign(socket, plan_day: date)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event(
+        "plan_workout",
+        %{"id" => id, "kind" => kind},
+        %{assigns: %{plan_day: %Date{} = day}} = socket
+      )
+      when is_binary(id) and kind in ["plan", "video"] do
+    with {id, ""} <- Integer.parse(id),
+         draft = Draft.manual({workout_kind(kind), id}, day),
+         {:ok, _item} <- Queue.schedule(socket.assigns.current_scope, draft) do
+      {:noreply, plan_next(socket, day)}
+    else
+      _ ->
+        {:noreply,
+         socket
+         |> assign(local_error: "That workout is no longer available.")
+         |> refresh_alternatives()}
+    end
+  end
+
   def handle_event("close_chooser", _, socket),
-    do: {:noreply, assign(socket, chooser_open?: false)}
+    do: {:noreply, assign(socket, chooser_open?: false, plan_day: nil)}
 
   def handle_event("tab", %{"tab" => tab}, socket) when tab in ["workouts", "videos"] do
     {:noreply,
@@ -75,10 +120,25 @@ defmodule BurpeeTrainerWeb.HomeChooser do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  defp plan_next(socket, day) do
+    socket = HomeLive.assign_home(socket)
+
+    case State.next_to_plan(socket.assigns.home_facts, day) do
+      nil ->
+        HomeWorkspace.show_next(socket)
+
+      next ->
+        socket |> HomeWorkspace.refresh_projection() |> assign(plan_day: next, local_error: nil)
+    end
+  end
+
+  defp workout_kind("plan"), do: :plan
+  defp workout_kind("video"), do: :video
+
   # A tap on a workout makes it today's, ahead of the coach's; a tap on a video starts it.
   defp select_alternative(socket, kind, id) when kind in ["plan", "video"] do
     a = socket.assigns
-    workout = {if(kind == "plan", do: :plan, else: :video), id}
+    workout = {workout_kind(kind), id}
 
     case Queue.schedule(a.current_scope, Draft.manual(workout, a.slot.slot_date)) do
       {:ok, _item} when kind == "plan" ->

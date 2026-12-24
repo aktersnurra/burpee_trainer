@@ -29,6 +29,8 @@ not in Safari, as the keyboard behaves differently in each. Do it once in each.
 - [ ] A swipe back from the runner drops the ink into the bar once, with no second slide by iOS.
 - [ ] A long press on the coach (with two connected) opens the menu, not the link's own preview.
 - [ ] The library pulls down with the finger from the top of its list, on Home and on Progress.
+- [ ] Planning a week by hand: each of the seven days can be hit with a thumb, and after the last
+      pick the sheet slides away and Home scrolls and answers taps.
 
 ## Steppers
 

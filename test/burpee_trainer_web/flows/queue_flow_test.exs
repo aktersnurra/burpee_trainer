@@ -42,11 +42,11 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     refute result["isError"]
   end
 
-  test "an empty queue is the library; what Claude queues shows on an open Home with its reason, and the coach is asked about it",
+  test "an empty queue is an unplanned week; what Claude queues shows on an open Home with its reason, and the coach is asked about it",
        %{conn: conn, scope: scope, plan: plan, today: today} do
     {:ok, home, _} = live(conn, ~p"/")
-    # Nothing planned: Home offers the library, which opens in the drawer.
-    assert has_element?(home, "#home-page[data-home-state=library]")
+    # Nothing planned: play opens the library, which opens in the drawer.
+    assert has_element?(home, "#home-page[data-home-state=unplanned]")
     home |> element("#home-choose") |> render_click()
     assert has_element?(home, "#home-alternatives-panel:not([hidden]) #home-alternatives")
 
@@ -188,6 +188,31 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
 
     assert Workouts.current_started_session(scope) == nil
     assert Workouts.current_started_session(other) == nil
+  end
+
+  test "Claude reads a missed workout on the day it moved to", %{
+    scope: scope,
+    plan: plan,
+    today: today
+  } do
+    # Monday has no day before it this week, so a workout missed there cannot be.
+    missed_on = Date.beginning_of_week(today)
+
+    if missed_on != today do
+      missed = queue_fixture(scope.user, plan, date: missed_on)
+
+      {:reply, %{"result" => %{"structuredContent" => %{"items" => items}}}} =
+        Mcp.handle(scope, %{
+          "jsonrpc" => "2.0",
+          "id" => 1,
+          "method" => "tools/call",
+          "params" => %{"name" => "get_queue", "arguments" => %{}}
+        })
+
+      assert [%{"id" => id, "date" => date, "status" => "planned"}] = items
+      assert id == missed.id
+      assert date == Date.to_iso8601(today)
+    end
   end
 
   test "a workout queued for a later day shows with its day", %{

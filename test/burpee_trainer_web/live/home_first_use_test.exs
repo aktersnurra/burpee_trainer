@@ -10,11 +10,15 @@ defmodule BurpeeTrainerWeb.HomeFirstUseTest do
     {:ok, conn: init_test_session(conn, %{user_id: user.id}), user: user}
   end
 
-  test "a fresh user opens on the library: nothing is planned and the workouts are there",
+  test "a fresh user is asked to plan the week, and the workouts are one tap away",
        %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
-    assert has_element?(view, "[data-home-state=library] ~ #nav-bar [data-primary-action=choose]")
+    assert has_element?(
+             view,
+             "[data-home-state=unplanned] ~ #nav-bar [data-primary-action=choose]"
+           )
+
     refute has_element?(view, "#home-action")
 
     view |> element("#home-choose") |> render_click()

@@ -47,7 +47,7 @@ defmodule BurpeeTrainer.AccountsTest do
       assert slot.home_state == :workout_needed
       assert {:ok, facts} = BurpeeTrainer.Home.facts(scope, DateTime.utc_now(:second))
 
-      assert BurpeeTrainer.Home.state(facts) == :library
+      assert BurpeeTrainer.Home.state(facts) == :unplanned
     end
 
     test "invalid timezone and failed writes preserve persisted data" do

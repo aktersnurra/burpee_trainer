@@ -13,7 +13,11 @@ defmodule BurpeeTrainer.Coach.Policy.Week do
   @type t :: %__MODULE__{start: Date.t(), target_sec: pos_integer()}
 
   @full_target_sec 4_800
-  @daily_sec 1_200
+  @session_sec 1_200
+
+  @doc "The length of a session unless there is a reason for another."
+  @spec session_sec() :: pos_integer()
+  def session_sec, do: @session_sec
 
   @doc "The week starting on `week_start` for a user who signed up on `sign_up_date`."
   @spec new(Date.t(), Date.t()) :: t()
@@ -22,7 +26,7 @@ defmodule BurpeeTrainer.Coach.Policy.Week do
 
   defp week(true = _sign_up_week, sign_up_date, week_start) do
     days_left = Date.diff(Date.end_of_week(sign_up_date), sign_up_date) + 1
-    %__MODULE__{start: week_start, target_sec: min(@daily_sec * days_left, @full_target_sec)}
+    %__MODULE__{start: week_start, target_sec: min(@session_sec * days_left, @full_target_sec)}
   end
 
   defp week(false, _sign_up_date, week_start),

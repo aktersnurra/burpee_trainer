@@ -1,18 +1,25 @@
 defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
-  @moduledoc "Home: the week's days, the next workout with its sets, and the library's sheet."
+  @moduledoc """
+  Home: the week's days, the next workout with its sets, what Home asks about the week (to plan
+  it, or whether to finish it short), and the library's sheet, which also plans a week by hand.
+  """
 
   use BurpeeTrainerWeb, :html
 
   alias BurpeeTrainer.Coach.Provider
+  alias BurpeeTrainer.Home.State
   alias BurpeeTrainer.Workouts.{Shape, WorkoutPlan}
   alias BurpeeTrainerWeb.Fmt
 
-  @doc "Opens the library's sheet over whichever screen is showing."
-  def open_chooser do
+  @doc """
+  Opens the library's sheet over whichever screen is showing: to pick today's workout, or with
+  `"plan_week"` to plan the days left one after another.
+  """
+  def open_chooser(event \\ "open_chooser") do
     JS.set_attribute({"inert", ""}, to: "#home-page, #history-page")
     |> JS.remove_attribute("hidden", to: "#home-alternatives-panel")
     |> JS.focus(to: "#home-chooser-close")
-    |> JS.push("open_chooser")
+    |> JS.push(event)
   end
 
   @doc "Closes the library's sheet; the focus returns to the bar's button for it."
@@ -49,15 +56,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           data-done={day.done? && "true"}
           aria-current={day.date == @slot.slot_date && "date"}
         >
-          <span aria-hidden="true">{day.date |> Calendar.strftime("%a") |> String.first()}</span>
-          <span class="week-day-mark" aria-hidden="true">
-            <.icon
-              :if={day.done?}
-              name="hero-check"
-              class={["size-4", @arrival && @arrival.date == day.date && "week-day-arrived"]}
-            />
-            <span :if={!day.done? and day.planned_sec > 0}>{div(day.planned_sec, 60)}</span>
-          </span>
+          <.day_mark day={day} arrived?={@arrival && @arrival.date == day.date} />
           <span class="sr-only">{day_said(day)}</span>
         </li>
       </ol>
@@ -65,6 +64,24 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
         <b>{div(@slot.completed_sec, 60)}</b> of {div(@slot.weekly_target_sec, 60)} min
       </p>
     </div>
+    """
+  end
+
+  attr(:day, :map, required: true)
+  attr(:arrived?, :any, default: false)
+
+  # A day's letter, and under it its tick or the minutes planned.
+  defp day_mark(assigns) do
+    ~H"""
+    <span aria-hidden="true">{@day.date |> Calendar.strftime("%a") |> String.first()}</span>
+    <span class="week-day-mark" aria-hidden="true">
+      <.icon
+        :if={@day.done?}
+        name="hero-check"
+        class={["size-4", @arrived? && "week-day-arrived"]}
+      />
+      <span :if={!@day.done? and @day.planned_sec > 0}>{div(@day.planned_sec, 60)}</span>
+    </span>
     """
   end
 
@@ -82,7 +99,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:expanded?, :boolean, required: true)
   attr(:coaches, :list, required: true)
   attr(:home_next, :any, required: true, doc: "the `Home.Next` shown")
-  attr(:catch_up, :any, required: true, doc: "`Home.State.catch_up/1`")
+  attr(:shortfall, :any, required: true, doc: "`Home.State.shortfall/1`")
   attr(:today, Date, required: true)
 
   # The next workout: its day, name and total, why, and one line for each kind of set. A
@@ -95,20 +112,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
     ~H"""
     <section id="home-ready-recommendation" class="home-next">
-      <%!-- More workouts than weekend days: a way to the coach, and play still starts this one. --%>
-      <p :if={@catch_up} id="home-catch-up" class="home-catch-up">
-        {catch_up_label(@catch_up)}
-        <a
-          id="home-reschedule"
-          href={Provider.chat_url(hd(@coaches), reschedule_prompt(@catch_up))}
-          target="_blank"
-          rel="noopener"
-          class="home-inline-link"
-          aria-label={"Reschedule with #{Provider.name(hd(@coaches))}: opens #{Provider.name(hd(@coaches))} with the week named"}
-        >
-          Reschedule
-        </a>
-      </p>
+      <%!-- Play still starts this one, whatever the answer. --%>
+      <.short_week :if={@shortfall} shortfall={@shortfall} coaches={@coaches} />
       <div class="home-title-block">
         <%!-- The day is always named, so tomorrow's workout cannot pass for today's. --%>
         <p id="home-next-day" class="home-quiet">{day_name(@home_next.item.scheduled_on, @today)}</p>
@@ -151,6 +156,92 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
     """
   end
 
+  attr(:shortfall, :map, required: true, doc: "`Home.State.shortfall/1`")
+  attr(:coaches, :list, required: true)
+
+  # More minutes left than the days hold: replan with the coach, or go on and finish short.
+  # Going on is remembered for the week.
+  def short_week(assigns) do
+    ~H"""
+    <div id="home-short-week" class="home-ask">
+      <p>
+        {left_label(@shortfall.left_sec, @shortfall.days)} {minutes(@shortfall.short_sec)} min won't fit.
+      </p>
+      <p class="home-answers">
+        <a
+          id="home-replan"
+          href={Provider.chat_url(hd(@coaches), replan_prompt(@shortfall))}
+          target="_blank"
+          rel="noopener"
+          class="home-inline-link"
+          aria-label={"Replan: opens #{Provider.name(hd(@coaches))} with the week named"}
+        >
+          Replan
+        </a>
+        <button
+          id="home-continue-short"
+          type="button"
+          phx-click={JS.push("accept_short_week") |> JS.focus(to: "#nav-bar [data-primary-action]")}
+          class="home-inline-link"
+          aria-label="Continue and finish the week short"
+        >
+          Continue
+        </button>
+      </p>
+    </div>
+    """
+  end
+
+  attr(:facts, :map, required: true, doc: "`Home.Facts`")
+  attr(:coaches, :list, required: true)
+
+  # Nothing planned on the days left: plan them by hand, a workout a day, or with the coach.
+  def plan_week(assigns) do
+    ~H"""
+    <div id="home-plan-week">
+      <p class="home-total">
+        {left_label(@facts.slot.remaining_sec, length(State.days_left(@facts)))}
+      </p>
+      <p class="home-answers">
+        <button
+          id="home-plan-by-hand"
+          type="button"
+          phx-click={open_chooser("plan_week")}
+          class="home-inline-link"
+          aria-haspopup="dialog"
+          aria-controls="home-alternatives-panel"
+        >
+          Plan it myself
+        </button>
+        <a
+          id="home-plan-with-coach"
+          href={Provider.chat_url(hd(@coaches), plan_week_prompt())}
+          target="_blank"
+          rel="noopener"
+          class="home-inline-link"
+        >
+          Plan it with {Provider.name(hd(@coaches))}
+        </a>
+      </p>
+    </div>
+    """
+  end
+
+  @doc "What the coach is asked for a week with nothing planned; it reads the week itself."
+  def plan_week_prompt, do: "Plan the rest of my burpee week in the burpee trainer."
+
+  defp replan_prompt(%{left_sec: left, days: days}) do
+    "I have #{minutes(left)} minutes left of this week's burpee target in the burpee trainer " <>
+      "and #{days_label(days)} to train. Replan the rest of the week."
+  end
+
+  defp left_label(seconds, days), do: "#{minutes(seconds)} min left, #{days_label(days)}."
+
+  defp days_label(1), do: "1 day"
+  defp days_label(days), do: "#{days} days"
+
+  defp minutes(seconds), do: round(seconds / 60)
+
   attr(:lines, :list, required: true, doc: "`Shape.lines/1`")
 
   def set_lines(assigns) do
@@ -182,8 +273,11 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
   attr(:current_plan_id, :any, default: nil, doc: "the plan Home shows, marked in the list")
+  attr(:plan_day, :any, default: nil, doc: "the day a tap plans, when planning the week by hand")
+  attr(:facts, :any, required: true, doc: "`Home.Facts`, nil when the week could not be read")
 
   # The library's sheet: over Home and Progress alike, opened from the bar, which stays above it.
+  # Planning the week, its head is the day to plan, and a tap on a workout moves to the next.
   def chooser(assigns) do
     ~H"""
     <div
@@ -195,7 +289,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
       data-backdrop="#home-chooser-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Choose a workout"
+      aria-label={if(@plan_day, do: "Plan the week", else: "Choose a workout")}
       phx-window-keydown={@chooser_open? && close_chooser()}
       phx-key={@chooser_open? && "Escape"}
     >
@@ -213,8 +307,36 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           >
             <.icon name="hero-x-mark" class="size-5" />
           </button>
-          <h2>Choose a workout</h2>
+          <h2 aria-live="polite">
+            {if @plan_day, do: Calendar.strftime(@plan_day, "%A"), else: "Choose a workout"}
+          </h2>
+          <span :if={@plan_day} id="home-plan-minutes" class="home-plan-minutes home-quiet">
+            {planned_label(@facts)}
+          </span>
         </header>
+        <%!-- The server ends the planning once the week is full; going, the days close the sheet
+             in the browser too. --%>
+        <div
+          :if={@plan_day}
+          id="home-plan-days"
+          class="home-plan-days"
+          role="group"
+          aria-label="Day to plan"
+          phx-remove={hide_chooser() |> JS.focus(to: "#nav-workouts")}
+        >
+          <button
+            :for={day <- @facts.days}
+            id={"home-plan-day-#{Date.day_of_week(day.date)}"}
+            type="button"
+            phx-click="plan_day"
+            phx-value-date={Date.to_iso8601(day.date)}
+            aria-pressed={to_string(day.date == @plan_day)}
+            aria-label={day_said(day)}
+            disabled={day not in State.days_left(@facts)}
+          >
+            <.day_mark day={day} />
+          </button>
+        </div>
         <.library
           active_tab={@active_tab}
           filters_open?={@filters_open?}
@@ -224,6 +346,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
           alternatives_filtered_out?={@alternatives_filtered_out?}
           alternatives={@alternatives}
           current_plan_id={@current_plan_id}
+          planning?={@plan_day != nil}
         />
       </.focus_wrap>
     </div>
@@ -249,6 +372,7 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:alternatives_filtered_out?, :boolean, required: true)
   attr(:alternatives, :any, required: true, doc: "the stream of workouts and videos to pick")
   attr(:current_plan_id, :any, default: nil, doc: "the plan Home shows, marked in the list")
+  attr(:planning?, :boolean, required: true)
 
   # The library: its tabs, filters and list.
   defp library(assigns) do
@@ -341,7 +465,8 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
         :for={{id, item} <- @alternatives}
         id={id}
         item={item}
-        current?={item.kind == :plan and item.source_id == @current_plan_id}
+        current?={!@planning? and item.kind == :plan and item.source_id == @current_plan_id}
+        planning?={@planning?}
       />
     </div>
     """
@@ -350,16 +475,21 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
   attr(:id, :string, required: true)
   attr(:item, :map, required: true)
   attr(:current?, :boolean, default: false)
+  attr(:planning?, :boolean, required: true)
 
   # A row says what each workout is: its name and minutes, then its sets in order and its reps.
+  # A tap makes it today's and shows it on Home; planning the week, it takes the day and the
+  # sheet stays. The stream keeps a row as it was drawn, so opening the sheet draws them again.
   def alternative(assigns) do
     ~H"""
     <div id={@id} class="home-alternative-row">
       <button
         id={"#{@id}-select"}
         type="button"
-        phx-click={hide_chooser() |> JS.push("select_alternative")}
-        data-vt={@item.kind == :plan && "attach"}
+        phx-click={
+          if(@planning?, do: "plan_workout", else: hide_chooser() |> JS.push("select_alternative"))
+        }
+        data-vt={!@planning? && @item.kind == :plan && "attach"}
         data-vt-from={@item.kind == :plan && ".home-alternative-name"}
         phx-value-id={@item.source_id}
         phx-value-kind={@item.kind}
@@ -398,24 +528,17 @@ defmodule BurpeeTrainerWeb.HomeWorkoutComponents do
 
   defp agent({:coach, agent}), do: agent
 
-  defp catch_up_label(%{workouts: workouts, days: 1}), do: "#{workouts} workouts left, 1 day."
-
-  defp catch_up_label(%{workouts: workouts, days: days}),
-    do: "#{workouts} workouts left, #{days} days."
-
-  defp reschedule_prompt(%{workouts: workouts, days: days}) do
-    left = if days == 1, do: "today is the last day", else: "#{days} days are left"
-
-    "I have #{workouts} burpee workouts still queued this week in the burpee trainer " <>
-      "and #{left}. Reschedule what is left."
+  # The minutes done and planned, of the target: what a week planned by hand comes to.
+  defp planned_label(%{slot: slot} = facts) do
+    planned = facts |> State.days_left() |> Enum.sum_by(& &1.planned_sec)
+    "#{minutes(slot.completed_sec + planned)} of #{minutes(slot.weekly_target_sec)} min"
   end
 
-  @doc "A queued day as Home says it: Today, Tomorrow, the weekday and date, or the day it was left from."
+  @doc "A queued day as Home says it: Today, Tomorrow, or the weekday and date."
   def day_name(date, today) do
     case Date.diff(date, today) do
       0 -> "Today"
       1 -> "Tomorrow"
-      diff when diff < 0 -> Calendar.strftime(date, "From %A")
       _ -> Calendar.strftime(date, "%a %-d %b")
     end
   end

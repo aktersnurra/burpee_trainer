@@ -36,7 +36,8 @@ A link from the chat opens the runner without the bar and waits for a tap, as be
 
 It opens over either screen, at any time but during a session. A pick queues the workout for
 today by hand, as before; after training, today's pick by hand is Home's workout again, so
-training twice in a day needs no other way in. Removing a workout is the coach's (`archive_workout`):
+training twice in a day needs no other way in. From a week with nothing planned it plans the days
+left instead (`docs/specs/2026-12-07-queue-design.md`). Removing a workout is the coach's (`archive_workout`):
 the trash in the list is gone.
 
 ## One way to write a workout

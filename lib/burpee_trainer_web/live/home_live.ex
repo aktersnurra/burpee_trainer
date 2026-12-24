@@ -110,7 +110,8 @@ defmodule BurpeeTrainerWeb.HomeLive do
       assign(socket,
         workspace_screen: screen,
         history_open?: screen == :history,
-        chooser_open?: false
+        chooser_open?: false,
+        plan_day: nil
       )
 
     case screen do
@@ -244,6 +245,9 @@ defmodule BurpeeTrainerWeb.HomeLive do
              "close_chooser",
              "open_chooser",
              "select_alternative",
+             "plan_week",
+             "plan_day",
+             "plan_workout",
              "tab",
              "toggle_filters",
              "filter",
@@ -252,6 +256,13 @@ defmodule BurpeeTrainerWeb.HomeLive do
     if pickable?(state),
       do: HomeChooser.handle_event(event, params, socket),
       else: {:noreply, socket}
+  end
+
+  # Every open Home reads the week again, this one included.
+  def handle_event("accept_short_week", _, %{assigns: %{slot: %{week_start: week}}} = socket) do
+    :ok = Accounts.accept_short_week(socket.assigns.current_scope, week)
+    :ok = Home.broadcast_changed(socket.assigns.current_scope)
+    {:noreply, socket}
   end
 
   def handle_event("toggle_summary", _, socket),
@@ -389,6 +400,8 @@ defmodule BurpeeTrainerWeb.HomeLive do
         alternatives_filtered_out?={@alternatives_filtered_out?}
         alternatives={@streams.alternatives}
         current_plan_id={@home_next && @home_next.workout.id}
+        plan_day={@plan_day}
+        facts={@home_facts}
       />
       <NavBar.nav_bar
         screen={@workspace_screen}

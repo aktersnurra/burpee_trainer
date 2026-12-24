@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 — A week that goes off its plan
+
+- **A missed workout moves**: a workout you do not do on its day is on the next day the morning after, and pushes the ones after it along, one a day, until a free day takes up the push. The week at the top of Home, the cards and Claude all read the new days. Before, it kept its old day ("From Monday"), so the week showed minutes on a day that was over, and a workout you picked by hand could end up behind it.
+- **Nothing past Sunday**: what no longer has a day before the week ends is marked skipped.
+- **More minutes than days**: when the minutes left do not fit the days left, on any day of the week, Home asks: "60 min left, 2 days. 20 min won't fit." *Replan* opens Claude with the numbers typed. *Continue* goes on and finishes short; Home does not ask again that week and Claude is told not to press for more. This replaces the weekend line that counted workouts.
+- **A week with nothing planned**: Home says how many minutes and days are left and offers *Plan it myself* or *Plan it with Claude*, also after training when nothing follows. By hand it is the library with the days on top: a tap on a workout takes the day and moves to the next, a tap on a day picks that one, and the sheet closes when the week is full.
+
 ## 2026-12-23 — A bar on every screen, and the workout as words
 
 - **The bar**: home, workouts, play, progress and your coach sit at the foot of Home and Progress, always in the same place. Swap, Edit, Library and the links to Claude that moved around Home are gone, and so are the sideways swipes.

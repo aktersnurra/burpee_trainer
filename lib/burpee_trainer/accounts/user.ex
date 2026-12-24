@@ -12,6 +12,7 @@ defmodule BurpeeTrainer.Accounts.User do
     field :start_camera, :boolean, default: false
     field :start_warmup, :boolean, default: true
     field :coaches, :string, default: "[]"
+    field :short_week, :date
 
     timestamps(type: :utc_datetime)
   end

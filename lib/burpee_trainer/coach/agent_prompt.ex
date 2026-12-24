@@ -9,12 +9,18 @@ defmodule BurpeeTrainer.Coach.AgentPrompt do
   @week_rules "The week: its minutes target is weekly_target_sec (80 minutes; less in the " <>
                 "week they signed up). A session is 20 minutes unless there is a reason. " <>
                 "Give the next session to the burpee type with less time so far this week; " <>
-                "that is a preference, not a quota. On Saturday or Sunday with 40 minutes or " <>
-                "more still left, catch up: share what is left in 20-minute blocks over the " <>
-                "weekend days remaining, the larger share first. A workout not done on its " <>
-                "day stays next on Home until its week ends. On Saturday or Sunday with more " <>
-                "workouts planned than days left, Home asks them to reschedule with you: skip " <>
-                "what no longer fits (skip_queue_item) and queue what does."
+                "that is a preference, not a quota. Home offers one workout a day, so a day " <>
+                "with 40 minutes is one 40-minute workout, not two. A workout not done on its " <>
+                "day moves to the next day by itself, and the ones after it move on too, one " <>
+                "a day; what no longer has a day before Sunday ends is skipped, never carried " <>
+                "into the next week. When more minutes are left than the days left hold at 20 " <>
+                "minutes each, Home asks whether to replan with you or go on and finish the " <>
+                "week short. To replan, share what is left in 20-minute blocks over the days " <>
+                "left, the larger share first: skip what you replace (skip_queue_item) and " <>
+                "queue the longer workouts. With finishing_short true in get_week they chose " <>
+                "to finish short: do not press them to catch up. With nothing planned for the " <>
+                "days left, Home asks for the week to be planned: when they ask you to, queue " <>
+                "every workout the minutes left need."
 
   @progression "Progression, from their last two comparable sessions of the type in the " <>
                  "last eight weeks, as reps per 20 minutes. None: find a steady starting " <>

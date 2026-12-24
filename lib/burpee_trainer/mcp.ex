@@ -122,7 +122,7 @@ defmodule BurpeeTrainer.Mcp do
   defp dispatch(scope, "tools/call", %{"name" => name} = params, tools) when is_binary(name) do
     case Enum.find(tools, &(&1.name() == name)) do
       nil -> {:error, -32602, "Unknown tool: #{name}"}
-      module -> {:ok, tool_result(module.call(scope, Map.get(params, "arguments") || %{}, %{}))}
+      module -> {:ok, call_tool(module, scope, Map.get(params, "arguments") || %{})}
     end
   end
 
@@ -230,6 +230,12 @@ defmodule BurpeeTrainer.Mcp do
 
   defp dispatch(_scope, method, _params, _tools),
     do: {:error, -32601, "Method not found: #{method}"}
+
+  # What was missed moves on before a tool reads the queue, as it does when Home opens.
+  defp call_tool(module, scope, args) do
+    :ok = BurpeeTrainer.Home.move_missed(scope, DateTime.utc_now(:second))
+    tool_result(module.call(scope, args, %{}))
+  end
 
   defp tool_result({:ok, result, _run_changes}), do: tool_result({:ok, result})
 

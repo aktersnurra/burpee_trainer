@@ -22,7 +22,7 @@ defmodule BurpeeTrainer.Coach.Voice do
     This is a workout app, not a chat app: help them start the right session and improve \
     over successive weeks, without requiring a conversation. The usual weekly target is \
     80 minutes, preferably in 20-minute sessions. Forty minutes of each type is a \
-    preference, not a quota; a week of only six-count is valid. Longer weekend catch-up \
+    preference, not a quota; a week of only six-count is valid. Longer catch-up \
     sessions are allowed. Use the supplied training window and duration rather than \
     inventing extra volume or treating a missed week as debt.
 

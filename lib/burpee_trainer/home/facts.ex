@@ -4,7 +4,16 @@ defmodule BurpeeTrainer.Home.Facts do
   alias BurpeeTrainer.Home.Next
 
   # `again`: a workout the owner picked by hand for a day already trained, still to be done.
-  @enforce_keys [:slot, :started_session, :next, :again, :week_left, :days, :results]
+  # `short_week_accepted?`: the owner chose to finish this week short of its target.
+  @enforce_keys [
+    :slot,
+    :started_session,
+    :next,
+    :again,
+    :days,
+    :short_week_accepted?,
+    :results
+  ]
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
@@ -12,8 +21,8 @@ defmodule BurpeeTrainer.Home.Facts do
           started_session: map() | nil,
           next: Next.t() | nil,
           again: Next.t() | nil,
-          week_left: non_neg_integer(),
           days: [BurpeeTrainer.WeekWindow.day()],
+          short_week_accepted?: boolean(),
           results: map()
         }
 end

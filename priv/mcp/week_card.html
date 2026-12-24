@@ -197,7 +197,6 @@ h2{margin:2px 0 4px;font-size:28px;line-height:1.2;font-weight:600;letter-spacin
   function dayLabel(item) {
     var ahead = dayNumber(item.date) - dayNumber(item.today);
     if (ahead === 0) return "Today";
-    if (ahead < 0) return "From " + NAMES[new Date(item.date + "T00:00:00Z").getUTCDay()];
     var date = weekday(item.date) + " " + shortDate(item.date);
     return ahead === 1 ? "Tomorrow, " + date : date;
   }

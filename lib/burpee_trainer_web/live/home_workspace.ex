@@ -11,6 +11,7 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
     |> assign(
       expanded?: false,
       chooser_open?: false,
+      plan_day: nil,
       filters_open?: false,
       filters: BurpeeTrainer.Coach.Catalog.default_filters(socket.assigns.current_level),
       active_tab: :workouts,
@@ -39,6 +40,7 @@ defmodule BurpeeTrainerWeb.HomeWorkspace do
       expanded?: false,
       local_error: nil,
       chooser_open?: false,
+      plan_day: nil,
       start_client_session_id: Ecto.UUID.generate()
     )
     |> HomeChooser.refresh_alternatives()

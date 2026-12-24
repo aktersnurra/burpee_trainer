@@ -7,26 +7,47 @@ decides nothing; the owner's agent coaches through MCP.
 ## What the owner sees
 
 Home shows the first planned item of this week: the workout, its day, and, for a coach's item,
-the agent and its one-sentence reason. A workout not done on its day stays next ("From Monday")
-until it is done, skipped or the week ends. On the last two days of the week, with more workouts
-still planned than days left, Home adds one line ("3 workouts left, 2 days") with a link that
-opens Claude to reschedule; play still starts the workout shown. The controls are the bar's
+the agent and its one-sentence reason. The controls are the bar's
 (`docs/specs/2026-12-23-bar-and-words-design.md`): play starts it, workouts picks another from the
 library by hand, and the coach opens Claude on a new chat with the workout
 named (`claude.ai/new?q=…`); a tap on the total opens the sets. The owner says what to change and Claude changes it through MCP. Every link to the coach opens the account's default one (`Coach.Provider`, `Accounts.coaches/1`):
 Claude, until another assistant has connected through MCP (noted from the client's name at
 `initialize`) and the owner picks it from the menu a long press
 (or right click) on the coach opens. The menu is there only with more than one connected. With
-nothing planned Home says so and play opens the library. Once today is trained, Home says "Done
+nothing planned Home asks for the week (below) and play opens the library. Once today is trained, Home says "Done
 for today" and names what is next; the coach then opens Claude with "how did it go" typed, and a
 workout picked by hand is Home's next again. Home shows no result: how it went is the agent's.
+
+## A week that goes off its plan
+
+Decided by the owner on 2026-12-24.
+
+**A missed day.** A workout not done on its day moves to the next day by itself. It pushes that
+day's workout to the day after, and so on, a workout a day, until a day with nothing planned takes
+up the push. Once today is trained the missed one waits for tomorrow. What is pushed past Sunday
+is skipped: nothing is carried into the next week.
+
+**More minutes than days.** On any day of the week, when the minutes left are more than the days
+left hold, Home asks: "60 min left, 2 days. 20 min won't fit.", with *Replan* and *Continue*. A
+day holds what is planned for it, or 20 minutes with nothing planned, so a replan with longer
+workouts answers the question by itself. Replan opens Claude with the numbers typed. Continue is
+remembered for the week (`users.short_week`): Home does not ask again until the next one, and
+`get_week` tells the coach (`finishing_short`) so that it does not press for more. Play starts
+the workout shown whatever the answer.
+
+**A week with nothing planned.** With minutes and days left and nothing planned on them, Home
+says how many of each and offers two ways: *Plan it myself* and *Plan it with Claude*. A trained
+day with nothing planned after it offers the same. Planning by hand is the library's sheet with
+the days on top: a tap on a workout takes the day underlined and moves to the next one free, a tap
+on a day plans that one, and the sheet closes once the week's minutes are planned or the days are
+full. Two answers to one question are never on Home at once: an unplanned week is planned first.
 
 ## Lifecycle
 
 ```
 planned ── session saved ──▶ done(session)
    ├────── replaced by hand ▶ undone
-   └────── agent ──────────▶ skipped
+   └────── agent, or no day left ▶ skipped
 ```
 
 Only a planned item changes. Nothing is deleted, so the agent sees what was rejected.
@@ -43,10 +64,13 @@ Deleting a saved session plans its item again.
   coach's own criticism of the workout under the same limits; the owner is not shown it.
 - Within a day the item scheduled last comes first, so a pick by hand goes ahead of the
   coach's. A day holds one pick by hand: picking another undoes the earlier one.
-- A planned item from an earlier day of this week stays planned and is Home's next, earliest
-  day first. One from an earlier week stays planned and is not shown; the agent skips it.
-- `Home.State.catch_up/1` (pure, property-tested) says when the weekend holds more workouts
-  than days. It only asks: the app moves and skips nothing.
+- The dates themselves change when a day is missed, so Home, the cards and the agent read one
+  and the same week. `Queue.Shift` (pure, property-tested) says what moves; `Home.move_missed/2`
+  applies it, in one transaction, before Home or an MCP tool reads the queue. There is no job at
+  midnight. A session in progress holds everything where it is: it may be the missed day's own,
+  finished and not saved yet. An archived workout takes no day.
+- An item from an earlier week stays planned and is not shown; the agent skips it.
+- `Home.State.shortfall/1` and `unplanned?/1` (pure, property-tested) say what Home asks.
 - A planned item holds the session started from it; saving the session marks the item done
   in the same transaction.
 - An item whose workout was archived is passed over on Home. An edited workout replaces the
@@ -64,14 +88,14 @@ queues it again.
 
 ## Links
 
-`/w/today` starts the workout Home shows (today's, or one left from earlier in the week) and `/w/<queue id>` that item, and both open the
+`/w/today` starts the workout Home shows, when it is today's, and `/w/<queue id>` that item, and both open the
 runner. A session already in progress is resumed instead. Anything that cannot start
 (nothing planned today, another user's item, a settled item) opens Home.
 
 ## Rules the app does not hold
 
 The app reports facts: sessions, the week's minutes, the queue. The next session's type and
-length, weekend catch-up, the rep ceiling and progression are text in the coach's prompt
+length, what a catch-up looks like, the rep ceiling and progression are text in the coach's prompt
 (`Coach.AgentPrompt`); nothing in the app computes or checks them.
 
 ## Not yet built

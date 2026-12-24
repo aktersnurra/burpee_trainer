@@ -125,7 +125,7 @@ second card, `ui://burpee/week-card`:
 
 - the week from the top of Home: a letter a day, today's in bold, under each a ✓ or the minutes
   planned, and `20 of 80 min`;
-- the next queued workout set as Home sets it: the day ("Today", "From Monday"), the
+- the next queued workout set as Home sets it: the day ("Today", "Tomorrow, Fri 25 Dec"), the
   name as the heading, minutes and burpees, and the play pill with the camera toggle on its left and the
   warm-up on its right, as on the workout card: they start as the account last started a workout and
   play opens the runner as they stand. With nothing queued it says "Nothing planned", or "Done"

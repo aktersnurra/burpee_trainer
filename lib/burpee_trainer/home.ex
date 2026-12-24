@@ -1,7 +1,7 @@
 defmodule BurpeeTrainer.Home do
   @moduledoc "What Home shows: load facts once, derive one state purely."
 
-  alias BurpeeTrainer.{History, Queue, Repo, UserTime, WeekWindow, Workouts}
+  alias BurpeeTrainer.{Accounts, History, Queue, Repo, UserTime, WeekWindow, Workouts}
   alias BurpeeTrainer.Accounts.Scope
   alias BurpeeTrainer.Coach.Policy
   alias BurpeeTrainer.Home.{Facts, Next, State}
@@ -21,21 +21,22 @@ defmodule BurpeeTrainer.Home do
   def facts(%Scope{} = scope, %DateTime{} = now) do
     with {:ok, slot} <- Policy.required_slot(scope, now),
          {:ok, results} <- History.results(scope, now) do
+      started = Workouts.current_started_session(scope)
+      :ok = move_missed(scope, slot, started)
       planned = planned(scope, slot.week_start)
-      week_end = Date.add(slot.week_start, 6)
 
       {:ok,
        %Facts{
          slot: slot,
-         started_session: Workouts.current_started_session(scope),
+         started_session: started,
          next: List.first(planned),
          again:
            Enum.find(
              planned,
              &(&1.item.source == :manual and &1.item.scheduled_on == slot.slot_date)
            ),
-         week_left: Enum.count(planned, &(Date.compare(&1.item.scheduled_on, week_end) != :gt)),
          days: WeekWindow.days(slot.week_start, trained(results.week, scope), minutes(planned)),
+         short_week_accepted?: Accounts.short_week_accepted?(scope, slot.week_start),
          results: results
        }}
     else
@@ -43,24 +44,46 @@ defmodule BurpeeTrainer.Home do
     end
   end
 
+  @doc """
+  Moves this week's missed workouts to the days left (`Queue.move_missed/3`), as `facts/2`
+  does before it reads the queue. Whatever else reads the queue calls it first. Without a
+  readable timezone no day is known to be over, and nothing moves.
+  """
+  @spec move_missed(Scope.t(), DateTime.t()) :: :ok
+  def move_missed(%Scope{} = scope, %DateTime{} = now) do
+    case Policy.required_slot(scope, now) do
+      {:ok, slot} -> move_missed(scope, slot, Workouts.current_started_session(scope))
+      {:error, _} -> :ok
+    end
+  end
+
+  # A session in progress may be the missed day's own, finished and not saved yet: the queue
+  # waits until it is settled.
+  defp move_missed(_scope, _slot, %{} = _started), do: :ok
+
+  defp move_missed(scope, %{slot_date: today, home_state: :done_today}, nil),
+    do: Queue.move_missed(scope, today, Date.add(today, 1))
+
+  defp move_missed(scope, %{slot_date: today}, nil), do: Queue.move_missed(scope, today, today)
+
   defp trained(sessions, %Scope{user: user}) do
     for session <- sessions,
         {:ok, date} <- [UserTime.local_date(session.completed_at, user.timezone)],
         do: date
   end
 
-  defp minutes(planned),
-    do: for(%Next{item: item, workout: workout} <- planned, do: {item.scheduled_on, sec(workout)})
-
-  defp sec(%WorkoutVideo{duration_sec: seconds}), do: seconds || 0
-  defp sec(%{target_duration_sec: seconds}), do: seconds
+  # Home offers one workout a day, the first of the day's, so that is what the day holds: after
+  # a pick by hand the coach's still waits behind it.
+  defp minutes(planned) do
+    for next <- Enum.uniq_by(planned, & &1.item.scheduled_on),
+        do: {next.item.scheduled_on, Next.duration_sec(next)}
+  end
 
   @spec state(Facts.t()) :: State.t()
   defdelegate state(facts), to: State, as: :derive
 
   @doc """
-  The planned items dated `from` or later, in Home's order, each with its workout. Home reads
-  from the week's first day, so a workout not done on its day stays next until the week ends.
+  The planned items dated `from` or later, in Home's order, each with its workout.
   An item whose workout can no longer be started (archived, say) is passed over.
   """
   @spec planned(Scope.t(), Date.t()) :: [Next.t()]

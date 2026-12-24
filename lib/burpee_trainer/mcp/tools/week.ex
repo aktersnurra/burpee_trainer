@@ -1,6 +1,6 @@
 defmodule BurpeeTrainer.Mcp.Tools.Week do
   @behaviour BurpeeTrainer.Coach.Tool
-  alias BurpeeTrainer.{History, Levels, WeekWindow, Workouts}
+  alias BurpeeTrainer.{Accounts, History, Levels, WeekWindow, Workouts}
   alias BurpeeTrainer.Coach.{Policy, Tool}
   alias BurpeeTrainer.Mcp.Sessions
 
@@ -9,7 +9,8 @@ defmodule BurpeeTrainer.Mcp.Tools.Week do
   def description,
     do:
       "This week against its minutes target: minutes done and left, today's state " <>
-        "(workout_needed, done_today, week_complete), the week's sessions done, the streak " <>
+        "(workout_needed, done_today, week_complete), whether they chose to finish this week " <>
+        "short of its target (finishing_short), the week's sessions done, the streak " <>
         "of weeks at target, and the current level. What is planned is in get_queue."
 
   def schema, do: Tool.object(%{}, [])
@@ -27,6 +28,7 @@ defmodule BurpeeTrainer.Mcp.Tools.Week do
          "minutes_done" => div(slot.completed_sec, 60),
          "minutes_left" => div(slot.remaining_sec, 60),
          "today" => to_string(slot.home_state),
+         "finishing_short" => Accounts.short_week_accepted?(scope, slot.week_start),
          "window" => Enum.map(WeekWindow.this_week(scope), &item(&1, user.timezone)),
          "streak_weeks" => History.streak(weeks),
          "level" => to_string(Levels.current_level(sessions))

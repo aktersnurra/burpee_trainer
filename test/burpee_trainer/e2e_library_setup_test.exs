@@ -505,7 +505,7 @@ defmodule BurpeeTrainer.E2ELibrarySetupTest do
     Repo.all(from p in WorkoutPlan, where: is_nil(p.user_id) and p.state == :published)
     |> Enum.each(fn p -> p |> WorkoutPlan.archive_changeset(now) |> Repo.update!() end)
     {:ok, facts} = Home.facts(scope, now)
-    :library = Home.state(facts)
+    :unplanned = Home.state(facts)
     {:ok, slot} = Policy.required_slot(scope, now)
     draft = BurpeeTrainer.Queue.Draft.manual({:plan, report.plan_id}, slot.slot_date)
     {:ok, item} = BurpeeTrainer.Queue.schedule(scope, draft)

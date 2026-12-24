@@ -10,7 +10,7 @@ defmodule BurpeeTrainerWeb.NavBar do
   use BurpeeTrainerWeb, :html
 
   import BurpeeTrainerWeb.HomeWorkoutComponents,
-    only: [open_chooser: 0, close_chooser: 0, hide_chooser: 0]
+    only: [open_chooser: 0, close_chooser: 0, hide_chooser: 0, plan_week_prompt: 0]
 
   alias BurpeeTrainer.Coach.Provider
   alias BurpeeTrainer.Home.Next
@@ -305,6 +305,9 @@ defmodule BurpeeTrainerWeb.NavBar do
           "where did I fade, and what does that mean for my next workout?"
     }
   end
+
+  defp ask(:home, :unplanned, _today),
+    do: %{label: "Plan my week", prompt: plan_week_prompt()}
 
   defp ask(:home, _library_or_unread, _today),
     do: %{

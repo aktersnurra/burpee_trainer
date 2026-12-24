@@ -224,6 +224,10 @@ the list deals out, the bars grow).
   reach: Workouts and Videos, the filter, a row each. A pull down, ✕, the same icon, Escape or a
   tap on the page above closes it. A tap on a workout makes it today's and shows it on Home (its
   name flies into the title); a video starts. It opens after training too.
+- **Planning the week** is the same sheet with the day as its title, `40 of 80 min` opposite, and
+  the week's seven days under it (`.home-plan-days`, 44px each): the one a tap plans is underlined
+  as a tab is, a day that is over is dimmed. A tap on a workout or a video takes the day and moves
+  to the next one free; the sheet closes by itself when the minutes are planned.
 - **Coach** is the coach's own mark. A tap widens it over the bar to say what it will ask about
   and opens Claude with the words typed. With two coaches a long press or right click chooses the
   default.
@@ -408,7 +412,11 @@ The bar (4a1a) is on Home and Progress; the runner and sign in have none. Design
 - **Home** (`/`) shows the next workout: the day, its name, its total, why Claude chose it and
   "Claude" under it. A tap on the total folds the sets out under the reason; a workout picked by
   hand has no reason and shows its sets at once. Once trained it says "Done for today" and names
-  what is next. With nothing planned it says so.
+  what is next. With nothing planned for the days left it says how many minutes and days, and
+  offers *Plan it myself* and *Plan it with Claude*.
+- **What Home asks** (`.home-ask`, `.home-answers`) is one line and two underlined words, never a
+  dialog: "60 min left, 2 days. 20 min won't fit." with *Replan* and *Continue*, above the workout
+  or under "Done for today". It never blocks play.
 - **Progress** (`/progress`; `/history` redirects): the level as its title with the streak
   opposite (weeks in a row at the target and an amber flame), the coach's look back, then a type
   a column: a line filled to the best, the best at the title size, and what it is measured

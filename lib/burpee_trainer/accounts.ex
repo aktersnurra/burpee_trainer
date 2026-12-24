@@ -139,6 +139,18 @@ defmodule BurpeeTrainer.Accounts do
     :ok
   end
 
+  @doc "Whether the owner chose to finish the week starting on `week_start` short of its target."
+  @spec short_week_accepted?(Scope.t(), Date.t()) :: boolean()
+  def short_week_accepted?(%Scope{user: %User{id: id}}, %Date{} = week_start),
+    do: Repo.exists?(from u in User, where: u.id == ^id and u.short_week == ^week_start)
+
+  @doc "Remembers that the owner finishes this week short of its target; the next week asks anew."
+  @spec accept_short_week(Scope.t(), Date.t()) :: :ok
+  def accept_short_week(%Scope{user: %User{id: id}}, %Date{} = week_start) do
+    Repo.update_all(from(u in User, where: u.id == ^id), set: [short_week: week_start])
+    :ok
+  end
+
   @doc """
   The assistants that coach this account, the default first. Claude is always one of them:
   it is the coach until the owner picks another that has connected.

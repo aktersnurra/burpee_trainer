@@ -88,8 +88,13 @@ button.home-total:focus-visible::after { outline: 2px solid var(--focus); border
 [aria-expanded="true"] > .home-total-chevron { transform: rotate(180deg); }
 .home-reason { margin-top: 24px; text-wrap: pretty; }
 .home-reason > span { display: block; }
-.home-catch-up { margin-bottom: 24px; }
-.home-inline-link { display: inline-block; padding-block: 10px; margin-block: -10px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+/* What Home asks about the week, and its two answers. */
+.home-ask { margin-bottom: 24px; text-wrap: pretty; }
+.home-next-bare .home-ask { margin: 24px 0 0; }
+.home-answers { display: flex; flex-wrap: wrap; gap: 0 24px; }
+#home-plan-week .home-answers { margin-top: 24px; }
+.home-inline-link { display: inline-block; min-width: 44px; padding-block: 10px; margin-block: -10px; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; transition: text-decoration-color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }
+@media (hover: hover) { .home-inline-link:hover { text-decoration-color: var(--ink); } }
 
 .home-expansion { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows var(--motion-settle) var(--ease-out), opacity var(--motion-quick) ease, visibility 0s linear var(--motion-settle); }
 .home-expansion[data-open="true"] { grid-template-rows: 1fr; visibility: visible; opacity: 1; transition: grid-template-rows var(--motion-settle) var(--ease-out), opacity var(--motion-settle) ease, visibility 0s; }
@@ -207,6 +212,15 @@ button.home-total:focus-visible::after { outline: 2px solid var(--focus); border
 .home-sheet-grip { width: 36px; height: 4px; margin: 2px auto 8px; border-radius: 2px; background: var(--line); }
 .home-chooser-header { display: flex; align-items: center; gap: 6px; margin-left: -12px; }
 .home-chooser-header h2 { font-weight: 600; }
+/* Planning the week by hand: the days to plan, the one a tap plans next underlined as a tab is. */
+.home-plan-minutes { margin-left: auto; font-variant-numeric: tabular-nums; }
+.home-plan-days { display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+.home-plan-days button { display: grid; justify-items: start; min-height: 56px; padding: 4px 0; color: var(--muted); cursor: pointer; transition: color var(--motion-quick) ease, transform var(--motion-quick) var(--ease-out); }
+.home-plan-days button > :first-child { border-bottom: 1.5px solid transparent; transition: border-color var(--motion-quick) ease; }
+.home-plan-days button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+.home-plan-days button[aria-pressed="true"] > :first-child { border-bottom-color: var(--ink); }
+.home-plan-days button:disabled { opacity: .4; cursor: default; }
+@media (hover: hover) { .home-plan-days button:hover:not(:disabled) { color: var(--ink); } }
 #home-alternatives-toolbar { display: flex; align-items: center; justify-content: space-between; }
 .library [role="tablist"] { display: flex; gap: 24px; }
 .library [role="tab"] { min-height: 44px; padding: 10px 0 8px; border-bottom: 1.5px solid transparent; color: var(--muted); cursor: pointer; transition: color var(--motion-quick) ease, border-color var(--motion-quick) ease; }
@@ -362,7 +376,7 @@ html:not([data-vt]):has(.week-day-arrived)::view-transition-new(root) { animatio
    takes a deeper tint instead of shrinking. */
 :is(.nav-item, .nav-play, .nav-coach):active:not(:disabled) { transform: scale(.93); transition-duration: 60ms; }
 .home-primary-action { transition: transform var(--motion-quick) var(--ease-out), opacity var(--motion-quick) ease; }
-:is(.home-primary-action, .home-text-action, .session-mood, .session-tag-pill, .session-finish-save, .session-finish-trash, .session-chip, .video-chip, .video-camera-chip, #home-filters [role="group"] button):active:not(:disabled) { transform: scale(.96); transition-duration: 60ms; }
+:is(.home-primary-action, .home-text-action, .home-inline-link, .home-plan-days button, .session-mood, .session-tag-pill, .session-finish-save, .session-finish-trash, .session-chip, .video-chip, .video-camera-chip, #home-filters [role="group"] button):active:not(:disabled) { transform: scale(.96); transition-duration: 60ms; }
 .home-history-point:active span { transform: scale(.8); transition-duration: 60ms; }
 .home-alternative:active { background: rgb(115 111 104 / 9%); transition-duration: 60ms; }
 
@@ -377,6 +391,6 @@ html:not([data-vt]):has(.week-day-arrived)::view-transition-new(root) { animatio
   :is(.page, .library, .nav-bar) :is(*, ::before, ::after), .library, #home-chooser-backdrop { transition: none !important; animation: none !important; }
   /* What is left of the time still has to show: in five steps. */
   .nav-bar[data-play="armed"] .nav-fuse { animation: nav-drain 5s steps(5) .42s both !important; }
-  :is(.nav-item, .nav-play, .nav-coach, .home-primary-action, .home-text-action, .session-mood, .session-tag-pill, .session-finish-save, .session-finish-trash, .session-chip, .video-chip, .video-camera-chip, #home-filters [role="group"] button, .home-history-point span):active { transform: none; }
+  :is(.nav-item, .nav-play, .nav-coach, .home-primary-action, .home-text-action, .home-inline-link, .home-plan-days button, .session-mood, .session-tag-pill, .session-finish-save, .session-finish-trash, .session-chip, .video-chip, .video-camera-chip, #home-filters [role="group"] button, .home-history-point span):active { transform: none; }
   #session-save-btn[aria-busy="true"] #session-save-icon-pending > * { animation: none; }
 }

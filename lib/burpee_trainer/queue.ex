@@ -2,7 +2,8 @@ defmodule BurpeeTrainer.Queue do
   @moduledoc """
   The owner's queue of dated workouts. An agent or the owner schedules an item; it stays
   planned until its session is saved, a later pick by hand replaces it (undone), or the
-  agent skips it. Nothing is deleted, so the agent sees what was replaced.
+  agent skips it. Nothing is deleted, so the agent sees what was replaced. A workout not done
+  on its day moves to the next (`move_missed/3`).
 
   A day holds one workout picked by hand: picking another undoes the earlier pick. Within a
   day the item scheduled last comes first, so a pick by hand goes ahead of the coach's.
@@ -12,7 +13,7 @@ defmodule BurpeeTrainer.Queue do
   import Ecto.Query
 
   alias BurpeeTrainer.Accounts.{Scope, User}
-  alias BurpeeTrainer.Queue.{Draft, Error, Item}
+  alias BurpeeTrainer.Queue.{Draft, Error, Item, Shift}
   alias BurpeeTrainer.{Repo, Workouts}
   alias BurpeeTrainer.Workouts.{WorkoutSession, WorkoutVideo}
 
@@ -188,7 +189,52 @@ defmodule BurpeeTrainer.Queue do
     )
   end
 
-  @doc "The agent gives up a planned item, a missed day's for one; it stays as skipped."
+  @doc """
+  Moves this week's workouts not done on their day: each takes the next day from `first_free`
+  on and pushes what is planned there (`Queue.Shift`). A workout left without a day before
+  the week ends is skipped; none is carried into the next week. A workout that can no longer
+  be started takes no day.
+  """
+  @spec move_missed(Scope.t(), Date.t(), Date.t()) :: :ok
+  def move_missed(%Scope{} = scope, %Date{} = today, %Date{} = first_free) do
+    # Read first: on almost every read of the queue nothing was missed, and nothing is locked.
+    if missed(scope, today, first_free) != [] do
+      {:ok, :ok} =
+        Repo.immediate_transaction(fn ->
+          Enum.each(missed(scope, today, first_free), &move/1)
+        end)
+    end
+
+    :ok
+  end
+
+  defp missed(scope, today, first_free) do
+    week_end = Date.end_of_week(today)
+
+    # In date order, so the first says whether any day was missed.
+    with [first | _] = planned <- planned_from(scope, Date.beginning_of_week(today)),
+         :lt <- Date.compare(first.scheduled_on, today) do
+      this_week =
+        for item <- planned,
+            Date.compare(item.scheduled_on, week_end) != :gt,
+            workout_available?(scope, item.workout),
+            do: {item.id, item.scheduled_on}
+
+      Shift.changes(this_week, today, first_free, week_end)
+    else
+      _none_missed -> []
+    end
+  end
+
+  defp move({id, :no_day_left}), do: change(id, status: :skipped, session_id: nil)
+  defp move({id, %Date{} = date}), do: change(id, scheduled_on: date)
+
+  defp change(id, set) do
+    {1, _} = Repo.update_all(from(q in __MODULE__, where: q.id == ^id), set: set)
+    :ok
+  end
+
+  @doc "The agent gives up a planned item; it stays as skipped."
   @spec skip(Scope.t(), pos_integer()) :: {:ok, Item.t()} | {:error, Error.t()}
   def skip(%Scope{} = scope, id) when is_integer(id), do: settle(scope, id, :skipped)
 

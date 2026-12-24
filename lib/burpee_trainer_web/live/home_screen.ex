@@ -2,6 +2,7 @@ defmodule BurpeeTrainerWeb.HomeScreen do
   @moduledoc "Home: the week, then the one thing `Home.State` says it shows."
   use BurpeeTrainerWeb, :html
 
+  alias BurpeeTrainer.Home.State
   alias BurpeeTrainerWeb.{Fmt, HomeWorkoutComponents}
 
   defp state_tag({state, _}), do: state
@@ -54,21 +55,41 @@ defmodule BurpeeTrainerWeb.HomeScreen do
         <% {:done_today, _results} -> %>
           <section id="home-done-today" class="home-next home-next-bare">
             <h1 class="home-title">Done for today</h1>
-            <p :if={@home_upcoming} id="home-done-next" class="home-total">
+            <p :if={State.unplanned?(@home_facts)} class="home-total">Nothing is planned next</p>
+            <HomeWorkoutComponents.plan_week
+              :if={State.unplanned?(@home_facts)}
+              facts={@home_facts}
+              coaches={@coaches}
+            />
+            <p
+              :if={@home_upcoming && !State.unplanned?(@home_facts)}
+              id="home-done-next"
+              class="home-total"
+            >
               Next is {@home_upcoming.workout.name} {HomeWorkoutComponents.day_in_sentence(
                 @home_upcoming.item.scheduled_on,
                 @slot.slot_date
               )}
             </p>
+            <HomeWorkoutComponents.short_week
+              :if={!State.unplanned?(@home_facts) && State.shortfall(@home_facts)}
+              shortfall={State.shortfall(@home_facts)}
+              coaches={@coaches}
+            />
           </section>
         <% {:planned, _next} -> %>
           <HomeWorkoutComponents.workspace
             coaches={@coaches}
             expanded?={@expanded?}
             home_next={@home_next}
-            catch_up={BurpeeTrainer.Home.State.catch_up(@home_facts)}
+            shortfall={State.shortfall(@home_facts)}
             today={@slot.slot_date}
           />
+        <% :unplanned -> %>
+          <section id="home-unplanned" class="home-next home-next-bare">
+            <h1 class="home-title">Nothing planned this week</h1>
+            <HomeWorkoutComponents.plan_week facts={@home_facts} coaches={@coaches} />
+          </section>
         <% :library -> %>
           <section id="home-nothing-planned" class="home-next home-next-bare">
             <h1 class="home-title">Nothing planned</h1>
