@@ -1,12 +1,14 @@
 # Burpee Trainer icon
 
-The icon is the bottom of the burpee: a figure in the push-up, drawn as one heavy
-paper stroke (`#F4F2EE`) on ink (`#20201D`), the head a dot in the runner's on-the-beat
-orange (`#FFA557`). Three shapes, so it still reads at 16px.
+The icon is a poster: an ivory athlete at the top of the push-up, drawn with the ink
+contour lines of the loader's figure, the sun behind the shoulders in the runner's
+on-the-beat orange (`#FFA557`) and vermilion rays (`#E8622C`) to the edges, on ink
+(`#20201D`).
 
 | File | Purpose |
 |---|---|
-| `icon.svg` | The master, 1024 × 1024; every export is rendered from it |
+| `icon.svg` | The master, 1024 × 1024, drawn by `scripts/render_icon.py` |
+| `icon-small.svg` | The same with fewer rays, a heavier outline and no muscle lines, for the favicon sizes |
 | `icon-1024.png` | 1024 × 1024 high-resolution export |
 | `../../priv/static/images/icon-512.png` | 512 × 512 PWA icon |
 | `../../priv/static/images/icon-192.png` | 192 × 192 PWA icon |
@@ -14,9 +16,11 @@ orange (`#FFA557`). Three shapes, so it still reads at 16px.
 | `../../priv/static/images/favicon-32.png` | 32 × 32 browser icon |
 | `../../priv/static/favicon.ico` | Multi-size ICO browser fallback |
 
-The exports have an opaque ink background. The master and 1024px export stay outside
-the public assets. To change the icon, edit `icon.svg`, render it at each size above
-(any SVG renderer; a headless browser screenshot works), then rerun the launch screens.
+The exports have an opaque ink background. The masters and the 1024px export stay
+outside the public assets. To change the icon, edit `scripts/render_icon.py` (standard
+library only) and run it, render `icon.svg` at 1024, 512, 192 and 180px and
+`icon-small.svg` at 48, 32 and 16px (any SVG renderer; a headless browser screenshot
+works), then rerun the launch screens.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
