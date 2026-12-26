@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Draw the app icon and export every size (Python 3, Pillow, NumPy). Takes a minute.
+"""Draw the app icon and export every size (Python 3, Pillow, NumPy).
 
-Two of the loader's approved poses, standing in front of the push-up, in ivory on ink.
-Around them run echo lines, each the same distance from the figures all the way round
-(the Mexico 68 identity), a hairline at the body and wider with every step out (the
-progression of Müller-Brockmann's Tonhalle posters).
+A strobe photograph of the drop, drawn: the loader's standing pose tips forward about
+its feet and lands in the push-up. Each stripe is the front of the body a moment later,
+each step wider than the last as the body gathers speed, and the plank lies where the
+next stripe would be. Lines that repeat a form are the Mexico 68 identity; the
+progression is Müller-Brockmann's Tonhalle posters. Ivory on ink.
 """
 from io import BytesIO
 from pathlib import Path
@@ -19,15 +20,20 @@ STATIC = ROOT / "priv/static"
 IVORY = np.array([244, 242, 238], dtype="float32")  # base-100 #F4F2EE
 INK = np.array([32, 32, 29], dtype="float32")  # base-content #20201D
 SIZE = 1024
-SUPER = 2  # drawn at twice the size, then reduced: smooth lines
+SUPER = 2  # drawn at twice the size, then reduced: smooth edges
 STAND, PLANK = 0, 6  # poses in loader-poses.zip
+CHANNEL = 13  # ink between the figures and round them, in 1024px units
+FEET = 0.58  # the plank's feet start this far across the standing figure, behind its legs
+PIVOT = 0.42  # the body tips about this point across the standing figure's feet
+HEAD = 0.87  # the head starts this far up the standing figure
+SOFTEN = 10  # the stripes' edges follow the body's front averaged over this many px of radius
 
-# In 1024px units. `lines`: the first line starts `start` from the figures and is `line`
-# wide, the gap after it `gap`; each next pair is `grow` times the last, up to `most`.
-ICON = dict(scale=3.9, baseline=852, channel=12,
-            lines=dict(start=16, line=4.5, gap=7.5, grow=1.13, most=(44, 56)))
-# The favicon sizes: the figures alone, larger. Lines are grey noise at 16px.
-SMALL = dict(scale=4.8, baseline=930, channel=26, lines=None)
+# The stripes, in degrees tipped: the first starts at `start` and is `line` wide, the gap
+# after it `gap`; each next pair is `grow` times the last. After `count` of them the plank
+# lies where the next would start.
+ICON = dict(scale=4.5, start=2, line=1.2, gap=1.6, grow=1.22, count=9)
+# The favicon sizes: larger figures and three heavy stripes.
+SMALL = dict(scale=4.8, start=8, line=9, gap=8, grow=1.4, count=3)
 
 
 def pose(poses, index, scale):
@@ -49,8 +55,8 @@ def placed(side, alpha, left, bottom):
     return canvas
 
 
-def distance(mask, reach=None):
-    """How far each pixel is from the nearest one in the mask (exact, Euclidean)."""
+def distance(mask, reach):
+    """How far each pixel is from the nearest one in the mask, exact up to `reach`."""
     height, width = mask.shape
     column = np.where(mask, 0, 1e6).astype("float32")
     for y in range(1, height):
@@ -59,19 +65,10 @@ def distance(mask, reach=None):
         np.minimum(column[y], column[y + 1] + 1, out=column[y])
     column = np.minimum(column * column, 1e12)
     squared = column.copy()
-    for dx in range(1, min(reach or width, width)):
+    for dx in range(1, reach):
         np.minimum(squared[:, dx:], column[:, :-dx] + dx * dx, out=squared[:, dx:])
         np.minimum(squared[:, :-dx], column[:, dx:] + dx * dx, out=squared[:, :-dx])
     return np.sqrt(squared)
-
-
-def smoothed(field):
-    """A light blur (binomial, both ways): takes the pixel steps out of the distances."""
-    for axis in (0, 1):
-        padded = np.concatenate([field.take([0, 0], axis), field, field.take([-1, -1], axis)], axis)
-        n = field.shape[axis]
-        field = sum(w * padded.take(range(k, k + n), axis) for k, w in enumerate((1, 4, 6, 4, 1))) / 16
-    return field
 
 
 def edge(value):
@@ -79,41 +76,63 @@ def edge(value):
     return np.clip(value + 0.5, 0, 1)
 
 
-def rings(far, start, line, gap, grow, most):
-    out = np.zeros_like(far)
-    at = start
-    while at < far.max():
-        out = np.maximum(out, edge(far - at) * edge(at + line - far))
-        at += line + gap
-        line, gap = min(line * grow, most[0]), min(gap * grow, most[1])
-    return out
+def outline(mask, radius, angle, pick, soften, beyond=False):
+    """The figure's edge as seen from the pivot: at each radius, its least (`np.minimum`)
+    or greatest angle, averaged over `soften` radii. Returned for every pixel's radius;
+    NaN where the figure has none, or with `beyond` its outermost angle carried on."""
+    bins = np.rint(radius[mask]).astype(int)
+    found = np.full(bins.max() + 2, np.inf if pick is np.minimum else -np.inf)
+    pick.at(found, bins, angle[mask])
+    known = np.where(np.isfinite(found))[0]
+    span = np.arange(known[0], known[-1] + 1)
+    line = np.interp(span, known, found[known])
+    line = np.convolve(np.pad(line, soften // 2, mode="edge"), np.ones(soften) / soften, mode="valid")
+    return np.interp(radius, span, line, left=np.nan, right=line[-1] if beyond else np.nan)
 
 
-def echo(figures, start, line, gap, grow, most):
-    """The lines round the figures, in 1024px units."""
-    # They follow the outline, not the muscle lines that open into it: close those
-    # notches (grow, then shrink back) before measuring.
-    close = 8 * SUPER
-    grown = distance(figures >= 0.5, close + 3) <= close
-    solid = distance(~grown, close + 3) > close
-    far = smoothed(distance(solid | (figures >= 0.5)))
-    return rings(far, start * SUPER, line * SUPER, gap * SUPER, grow, tuple(m * SUPER for m in most))
-
-
-def draw(poses, scale, baseline, channel, lines):
+def draw(poses, scale, start, line, gap, grow, count):
     side = SIZE * SUPER
+    channel = CHANNEL * SUPER
     stand = pose(poses, STAND, scale * SUPER)
     plank = pose(poses, PLANK, scale * SUPER)
-    # The plank's feet go behind the standing legs; the pair is centred.
-    overlap = 0.58 * stand.shape[1]
-    left = (side - overlap - plank.shape[1]) / 2
-    front = placed(side, stand, left, baseline * SUPER)
-    behind = placed(side, plank, left + overlap, baseline * SUPER)
-    # An ink channel round the figure in front, cut out of the one behind.
-    cut = edge(distance(front >= 0.5, channel * SUPER + 3) - channel * SUPER)
-    figures = np.maximum(behind * cut, front)
-    value = figures if lines is None else np.maximum(figures, echo(figures, **lines))
-    value = value[..., None]
+    # The pair is centred; the plank's feet go behind the standing legs.
+    left = (side - FEET * stand.shape[1] - plank.shape[1]) / 2
+    ground = (side + stand.shape[0]) / 2
+    front = placed(side, stand, left, ground)
+    behind = placed(side, plank, left + FEET * stand.shape[1], ground)
+    figures = np.maximum(behind * edge(distance(front >= 0.5, channel + 3) - channel), front)
+
+    y, x = np.mgrid[0:side, 0:side].astype("float32")
+    x -= left + PIVOT * stand.shape[1]
+    y = ground - y
+    radius, angle = np.hypot(x, y), np.degrees(np.arctan2(y, x))
+    # The standing body as seen from the pivot: its front, and how thick it is.
+    face = outline(front >= 0.5, radius, angle, np.minimum, soften=SOFTEN * SUPER + 1)
+    thick = outline(front >= 0.5, radius, angle, np.maximum, soften=SOFTEN * SUPER + 1) - face
+    # Only the head counts as thin: below it the stripes run on unbroken.
+    thick += np.maximum(HEAD * stand.shape[0] - radius, 0) * 0.3 / SUPER
+    # Where the plank's back lies.
+    back = outline(behind >= 0.5, radius, angle, np.maximum, soften=40 * SUPER + 1, beyond=True)
+    between = np.isfinite(face) & np.isfinite(back)
+    swing = np.maximum(np.where(between, face - back, 1), 1)
+    # How far the body's front has come when it gets here: 0 standing, 1 on the plank.
+    come = np.where(between, face - angle, 0) / swing
+    body = np.where(between, thick, 0) / swing
+    spans = []
+    for _ in range(count):
+        spans.append((start, start + line))
+        start += line + gap
+        line, gap = line * grow, gap * grow
+    per_unit = np.maximum(radius, 1) * np.pi / 180 * swing
+    stripes = np.zeros((side, side), dtype="float32")
+    for a, b in spans:  # `start` is now where the plank lies
+        # The body as it is at b, as far back as where its front was at a: where the body
+        # is thinner than the step (the head, late on) the stripe ends in its own shape.
+        tail = np.maximum(a / start, b / start - body)
+        stripes = np.maximum(stripes, edge((come - tail) * per_unit) * edge((b / start - come) * per_unit))
+    stripes *= between * edge(distance(figures >= 0.5, channel + 3) - channel)
+
+    value = np.maximum(figures, stripes)[..., None]
     image = Image.fromarray(np.rint(INK * (1 - value) + IVORY * value).astype("uint8"))
     return image.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
 
