@@ -2,10 +2,10 @@
 """Draw the app icon and export every size (Python 3, Pillow, NumPy).
 
 The whole burpee on one spot. The loader's standing pose is solid and in front; behind it
-the body goes down through the squat to the push-up. The ground the body covers on the
-way is striped by when it gets there: each pose's outline flows into the next, so the
-squat's heads are rings and the hips a fan. The push-up is drawn in outline over the
-stripes; at the favicon sizes it is solid. Ivory on ink.
+are the poses on the way down: the squat, the hands on the floor, the push-up. Each one
+sends out rings like a stone in water, a ring following its outline, and where the rings
+of two poses meet they run into each other. Lines that repeat a form are the Mexico 68
+identity. Ivory on ink.
 """
 from io import BytesIO
 from pathlib import Path
@@ -21,17 +21,18 @@ IVORY = np.array([244, 242, 238], dtype="float32")  # base-100 #F4F2EE
 INK = np.array([32, 32, 29], dtype="float32")  # base-content #20201D
 SIZE = 1024
 SUPER = 2  # painted at twice the size, then reduced: smooth edges
-SCALE = 4.5  # the 256px poses are drawn this many times their size
-POSES = (0, 1, 2, 3, 5, 6, 7)  # the way down, in loader-poses.zip: standing first
-PLANK = 6  # the push-up, drawn behind the standing pose
+SCALE = 4.1  # the 256px poses are drawn this many times their size
+POSES = (0, 2, 3, 6)  # in loader-poses.zip: standing, the squat, hands down, the push-up
 CHANNEL = 11  # ink round the solid figures, in 1024px units
-LINE = 7  # the push-up's outline
+ROUND = 8  # the rings follow the outlines evened out over this many px
+MERGE = 5  # how soon the rings of two poses run into each other: higher is later
 
-# `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide;
-# stripes thinner than about `soften` px (of 1024) close up or drop out.
-ICON = dict(stripes=5, duty=0.5, soften=1.4, solid=False)
-# The favicon sizes: fewer, heavier stripes and a solid push-up.
-SMALL = dict(stripes=2, duty=0.55, soften=5.0, solid=True)
+# A ring and the gap after it are `period` px (of 1024) and reach `margin` px outside the
+# poses; each pose's rings are `lag` of a period behind the last one's. `solid` poses are
+# filled, the first in front.
+ICON = dict(period=20, lag=0.5, margin=48, solid=(0,))
+# The favicon sizes: the standing pose and the push-up, filled, and no rings.
+SMALL = dict(period=20, lag=0.5, margin=None, solid=(0, 3))
 
 
 def pose(poses, index):
@@ -82,42 +83,38 @@ def edge(value):
     return np.clip(value + 0.5, 0, 1)
 
 
-def softened(value, radius):
-    """Blurred and made crisp again: stripes thinner than the radius close up or go."""
-    blurred = Image.fromarray(np.rint(value * 255).astype("uint8")).filter(
-        ImageFilter.GaussianBlur(radius))
-    return np.clip((np.asarray(blurred, dtype="float32") / 255 - 0.5) * radius * 3 + 0.5, 0, 1)
+def blurred(field, radius):
+    """A Gaussian blur of a float field."""
+    reach = int(3 * radius)
+    weights = np.exp(-0.5 * (np.arange(-reach, reach + 1) / radius) ** 2)
+    weights /= weights.sum()
+    for axis in (0, 1):
+        padded = np.concatenate([field.take([0] * reach, axis), field,
+                                 field.take([-1] * reach, axis)], axis)
+        size = field.shape[axis]
+        field = sum(weight * padded.take(range(at, at + size), axis)
+                    for at, weight in enumerate(weights)).astype("float32")
+    return field
 
 
 def fields(poses):
-    """The two solid figures with the distance to each one's edge, and for every pixel
-    when the body first covers it: 0 standing, 1 in the next pose, and between the two
-    where the one outline flows into the other."""
+    """Each pose filled, and the distance to its outline, negative inside it."""
     alphas = [pose(poses, index) for index in POSES]
-    edges = [enlarged(signed(alpha)) * SUPER for alpha in alphas]
-    when = np.where(edges[0] <= 0, 0, np.inf).astype("float32")
-    for step in range(len(edges) - 1):
-        here, there = edges[step], edges[step + 1]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            crossing = step + here / (here - there)
-        when = np.where(np.isinf(when) & (there <= 0), crossing, when)
-    plank = POSES.index(PLANK)
-    return (np.clip(enlarged(alphas[0]), 0, 1), np.clip(enlarged(alphas[plank]), 0, 1),
-            edges[0], edges[plank], when)
+    edges = [blurred(enlarged(signed(alpha)) * SUPER, ROUND * SUPER) for alpha in alphas]
+    return [np.clip(enlarged(alpha), 0, 1) for alpha in alphas], edges
 
 
-def draw(stand, plank, stand_edge, plank_edge, when, stripes, duty, soften, solid):
-    channel = CHANNEL * SUPER
-    covered = np.isfinite(when) & (when > 0)
-    phase = np.where(covered, when, 0) * stripes
-    value = softened((covered & (phase - np.floor(phase) < duty)).astype("float32"),
-                     soften * SUPER)
-    if solid:
-        value = np.maximum(value * edge(plank_edge - channel), plank)
-    else:
-        line = LINE * SUPER / 2
-        value = np.maximum(value, edge(line - np.abs(plank_edge + line)))
-    value = np.maximum(value * edge(stand_edge - channel), stand)
+def draw(alphas, edges, period, lag, margin, solid):
+    period, channel = period * SUPER, CHANNEL * SUPER
+    # In periods: how far each pose's rings have come here. The nearest pose wins, softly.
+    rings = np.stack([at * lag + reach / period for at, reach in enumerate(edges)])
+    nearest = rings.min(0)
+    rings = nearest - np.log(np.exp(-MERGE * (rings - nearest)).sum(0)) / MERGE
+    phase = rings - np.floor(rings)
+    value = edge((0.25 - np.abs(phase - 0.25)) * period)
+    value *= edge(margin * SUPER - np.min(edges, 0)) if margin is not None else 0
+    for index in reversed(solid):
+        value = np.maximum(value * edge(edges[index] - channel), alphas[index])
     # Centred on what is drawn.
     rows, columns = np.where(value > 0.5)
     side = SIZE * SUPER

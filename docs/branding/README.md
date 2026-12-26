@@ -1,11 +1,11 @@
 # Burpee Trainer icon
 
 The icon is the whole burpee on one spot, in ivory (`#F4F2EE`) on ink (`#20201D`). The
-loader's standing pose is solid and in front. Behind it the body goes down through the
-squat to the push-up, and the ground it covers on the way is striped by when it gets
-there: each pose's outline flows into the next, so the squat's heads are rings and the
-hips a fan. The push-up is drawn in outline over the stripes. The favicon sizes have
-fewer, heavier stripes and a solid push-up.
+loader's standing pose is solid and in front. Behind it are the poses on the way down:
+the squat, the hands on the floor, the push-up. Each one sends out rings like a stone in
+water, a ring following its outline, and where the rings of two poses meet they run into
+each other. The favicon sizes are the standing pose and the push-up, filled, without
+rings.
 
 | File | Purpose |
 |---|---|
@@ -18,8 +18,8 @@ fewer, heavier stripes and a solid push-up.
 
 The exports have an opaque ink background; the 1024px export stays outside the public
 assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
-`loader-poses.zip` and writes every file above; which poses it goes through and how many
-stripes there are to a step are its settings. Rerun the launch screens after it.
+`loader-poses.zip` and writes every file above; which poses it draws and how wide the
+rings are and how far they reach are its settings. Rerun the launch screens after it.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
