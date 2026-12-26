@@ -1,11 +1,12 @@
 # Burpee Trainer icon
 
-The icon depicts the six-count burpee as overlapping movement around a standing
-figure, in cream on black. Imported from the approved burpee icon package.
+The icon is the bottom of the burpee: a figure in the push-up, drawn as one heavy
+paper stroke (`#F4F2EE`) on ink (`#20201D`), the head a dot in the runner's on-the-beat
+orange (`#FFA557`). Three shapes, so it still reads at 16px.
 
 | File | Purpose |
 |---|---|
-| `icon-master.png` | 1254 × 1254 raster master for future exports |
+| `icon.svg` | The master, 1024 × 1024; every export is rendered from it |
 | `icon-1024.png` | 1024 × 1024 high-resolution export |
 | `../../priv/static/images/icon-512.png` | 512 × 512 PWA icon |
 | `../../priv/static/images/icon-192.png` | 192 × 192 PWA icon |
@@ -13,8 +14,9 @@ figure, in cream on black. Imported from the approved burpee icon package.
 | `../../priv/static/images/favicon-32.png` | 32 × 32 browser icon |
 | `../../priv/static/favicon.ico` | Multi-size ICO browser fallback |
 
-These files have an opaque black background; the master is a raster image, not
-an editable SVG. The master and 1024px export stay outside the public assets.
+The exports have an opaque ink background. The master and 1024px export stay outside
+the public assets. To change the icon, edit `icon.svg`, render it at each size above
+(any SVG renderer; a headless browser screenshot works), then rerun the launch screens.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
@@ -27,8 +29,8 @@ digested assets.
 
 ## Approved loading animation
 
-The loader uses illustrated poses based on the logo's sculpted ivory silhouette
-and black contour channels. It performs a six-count military burpee, including
+The loader keeps the illustrated poses of the earlier icon: a sculpted ivory silhouette
+with black contour channels. It performs a six-count military burpee, including
 the push-up, with no upward jump or clap.
 
 The approved version has a deliberate pose-by-pose rhythm: 19 source frames over
