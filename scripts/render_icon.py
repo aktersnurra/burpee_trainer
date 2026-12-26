@@ -34,13 +34,13 @@ CHEST = 0.27  # this far down the standing pose; above it the first lean leaves 
 
 # `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide.
 # Where a stripe and its gap would be narrower than `least` px (of 1024) there are half
-# as many, or a quarter; stripes thinner than about `soften` px close up or drop out.
-# Halving breaks stripes where it starts, so `least` is kept low.
-ICON = dict(stripes=5, duty=0.5, least=4.5, soften=1.7, solid=False)
+# as many, or a quarter, and where they would still be narrower than `clear` px there is
+# ink; stripes thinner than about `soften` px close up or drop out.
+ICON = dict(stripes=4, duty=0.5, least=8, clear=8, soften=2.5, solid=False)
 # As the home screen shows it, 180 and 192px: fewer, wider stripes.
-HOME = dict(stripes=3, duty=0.5, least=8, soften=2.5, solid=False)
+HOME = dict(stripes=3, duty=0.5, least=9, clear=9, soften=3.0, solid=False)
 # The favicon sizes: fewer and heavier still, and a solid push-up.
-SMALL = dict(stripes=2, duty=0.55, least=0, soften=5.0, solid=True)
+SMALL = dict(stripes=2, duty=0.55, least=0, clear=0, soften=5.0, solid=True)
 
 
 def pose(poses, index):
@@ -139,7 +139,7 @@ def fields(poses):
 
 
 def draw(stand, plank, stand_edge, plank_edge, seams, when, stripes, duty, least, soften,
-         solid):
+         clear, solid):
     channel = CHANNEL * SUPER
     rows = np.where(stand > 0.5)[0]
     chest = rows.min() + CHEST * (rows.max() - rows.min())
@@ -147,16 +147,22 @@ def draw(stand, plank, stand_edge, plank_edge, seams, when, stripes, duty, least
     covered &= ~((when <= 1) & (np.arange(len(when))[:, None] < chest))
     when = np.where(covered, when, 0)
     phase = when * stripes
+    down, across = np.gradient(when)
+    pace = stripes * np.hypot(down, across)
     if least:
         # How fast the stripes come, evened out over the ground round about.
-        down, across = np.gradient(when)
         crowd = blurred(np.where(covered, np.minimum(np.hypot(down, across), 0.2), 0),
                         10 * SUPER) / np.maximum(blurred(covered.astype("float32"),
                                                          10 * SUPER), 1e-3)
         halvings = np.ceil(np.log2(np.maximum(least * SUPER * crowd * stripes, 1e-6)))
-        phase = phase / 2 ** np.clip(halvings, 0, 4)
+        phase = phase / 2 ** np.clip(halvings, 0, 5)
+        pace = pace / 2 ** np.clip(halvings, 0, 5)
     value = softened((covered & (phase - np.floor(phase) < duty)).astype("float32"),
                      soften * SUPER)
+    if clear:
+        # Ink where a stripe and its gap would still be narrower than `clear` px.
+        pace = blurred(np.where(covered, np.minimum(pace, 1), 0).astype("float32"), 4 * SUPER)
+        value *= edge((1 / (clear * SUPER) - pace) * 400)
     value *= 1 - np.clip((seams - 0.12) * 8, 0, 1)
     if solid:
         value = np.maximum(value * edge(plank_edge - channel), plank)

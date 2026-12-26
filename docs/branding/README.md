@@ -6,7 +6,7 @@ squat to the push-up, and the ground it covers on the way is striped by when it 
 there: each pose's outline flows into the next, so the squat's heads are rings and the
 hips a fan. The push-up is drawn in outline over the stripes. Where the stripes of
 two steps meet and do not match, a line of ink parts them; where they would crowd into
-grey there are half as many. The 180 and 192px exports have fewer, wider stripes, and
+grey there are half as many, or none. The 180 and 192px exports have fewer, wider stripes, and
 the favicon sizes fewer still and a solid push-up.
 
 | File | Purpose |
