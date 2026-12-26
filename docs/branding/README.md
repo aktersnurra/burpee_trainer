@@ -1,26 +1,24 @@
 # Burpee Trainer icon
 
-The icon is a poster: an ivory athlete at the top of the push-up, drawn with the ink
-contour lines of the loader's figure, the sun behind the shoulders in the runner's
-on-the-beat orange (`#FFA557`) and vermilion rays (`#E8622C`) to the edges, on ink
-(`#20201D`).
+The icon is two of the loader's poses, standing in front of the push-up, in ivory
+(`#F4F2EE`) on ink (`#20201D`). Echo lines run round them, each the same distance from
+the figures all the way round, as in the Mexico 68 identity; a line is a hairline at the
+body and wider with every step out, the progression of Müller-Brockmann's Tonhalle
+posters. The favicon sizes are the two figures alone: at 16px the lines are grey noise.
 
 | File | Purpose |
 |---|---|
-| `icon.svg` | The master, 1024 × 1024, drawn by `scripts/render_icon.py` |
-| `icon-small.svg` | The same with fewer rays, a heavier outline and no muscle lines, for the favicon sizes |
-| `icon-1024.png` | 1024 × 1024 high-resolution export |
+| `icon-1024.png` | 1024 × 1024 master export |
 | `../../priv/static/images/icon-512.png` | 512 × 512 PWA icon |
 | `../../priv/static/images/icon-192.png` | 192 × 192 PWA icon |
 | `../../priv/static/images/apple-touch-icon.png` | 180 × 180 iOS home-screen icon |
 | `../../priv/static/images/favicon-32.png` | 32 × 32 browser icon |
 | `../../priv/static/favicon.ico` | Multi-size ICO browser fallback |
 
-The exports have an opaque ink background. The masters and the 1024px export stay
-outside the public assets. To change the icon, edit `scripts/render_icon.py` (standard
-library only) and run it, render `icon.svg` at 1024, 512, 192 and 180px and
-`icon-small.svg` at 48, 32 and 16px (any SVG renderer; a headless browser screenshot
-works), then rerun the launch screens.
+The exports have an opaque ink background; the 1024px export stays outside the public
+assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
+`loader-poses.zip` and writes every file above; the figures' size and the lines' start,
+width and growth are its settings. Rerun the launch screens after it.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
@@ -33,8 +31,8 @@ digested assets.
 
 ## Approved loading animation
 
-The loader keeps the illustrated poses of the earlier icon: a sculpted ivory silhouette
-with black contour channels. It performs a six-count military burpee, including
+The loader uses illustrated poses: a sculpted ivory silhouette with black contour
+channels. The icon is drawn from two of them. It performs a six-count military burpee, including
 the push-up, with no upward jump or clap.
 
 The approved version has a deliberate pose-by-pose rhythm: 19 source frames over
