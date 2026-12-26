@@ -1,11 +1,11 @@
 # Burpee Trainer icon
 
-The icon is a strobe photograph of the drop, drawn. The loader's standing pose tips
-forward about its feet and lands in the push-up, in ivory (`#F4F2EE`) on ink (`#20201D`).
-Each stripe between the two is the front of the body a moment later; each step is wider
-than the last, as the body gathers speed, and the plank lies where the next stripe would
-be. Lines that repeat a form are the Mexico 68 identity; the progression is
-Müller-Brockmann's Tonhalle posters. The favicon sizes have three heavy stripes, not nine.
+The icon is the whole burpee on one spot, in ivory (`#F4F2EE`) on ink (`#20201D`). The
+loader's standing pose is solid and in front. Behind it the body goes down through the
+squat to the push-up, and the ground it covers on the way is striped by when it gets
+there: each pose's outline flows into the next, so the squat's heads are rings and the
+hips a fan. The push-up is drawn in outline over the stripes. The favicon sizes have
+fewer, heavier stripes and a solid push-up.
 
 | File | Purpose |
 |---|---|
@@ -18,8 +18,8 @@ Müller-Brockmann's Tonhalle posters. The favicon sizes have three heavy stripes
 
 The exports have an opaque ink background; the 1024px export stays outside the public
 assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
-`loader-poses.zip` and writes every file above; the figures' size and the stripes' start,
-width, growth and number are its settings. Rerun the launch screens after it.
+`loader-poses.zip` and writes every file above; which poses it goes through and how many
+stripes there are to a step are its settings. Rerun the launch screens after it.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
