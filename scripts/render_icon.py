@@ -28,14 +28,17 @@ PLANK = 6  # the push-up, drawn behind the standing pose
 CHANNEL = 11  # ink round the solid figures, in 1024px units
 LINE = 7  # the push-up's outline
 GAP = 5  # ink on each side of that outline
+SEAM = 2.5  # half the ink line where the stripes of two steps meet and do not match
+JUMP = 0.05  # they do not match where the time jumps this much of a step in a pixel
 CHEST = 0.27  # this far down the standing pose; above it the first lean leaves no stripes
 
 # `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide.
 # Where a stripe and its gap would be narrower than `least` px (of 1024) there are half
 # as many, or a quarter; stripes thinner than about `soften` px close up or drop out.
-ICON = dict(stripes=5, duty=0.5, least=7, soften=1.4, solid=False)
+# Halving breaks stripes where it starts, so `least` is kept low.
+ICON = dict(stripes=5, duty=0.5, least=4.5, soften=1.7, solid=False)
 # As the home screen shows it, 180 and 192px: fewer, wider stripes.
-HOME = dict(stripes=3, duty=0.5, least=16, soften=2.5, solid=False)
+HOME = dict(stripes=3, duty=0.5, least=8, soften=2.5, solid=False)
 # The favicon sizes: fewer and heavier still, and a solid push-up.
 SMALL = dict(stripes=2, duty=0.55, least=0, soften=5.0, solid=True)
 
@@ -122,11 +125,21 @@ def fields(poses):
             crossing = step + here / (here - there)
         when = np.where(np.isinf(when) & (there <= 0), crossing, when)
     plank = POSES.index(PLANK)
+    # Where ground one step covered lies against ground a later one did, the time jumps.
+    known = np.where(np.isfinite(when), when, np.nan)
+    jump = np.zeros_like(when)
+    for axis in (0, 1):
+        step = np.abs(np.diff(known, axis=axis, append=np.nan))
+        step = np.nan_to_num(step)
+        jump = np.maximum(jump, np.maximum(step, np.roll(step, 1, axis)))
+    seams = np.asarray(Image.fromarray(((jump > JUMP) * 255).astype("uint8")).filter(
+        ImageFilter.GaussianBlur(SEAM * SUPER)), dtype="float32") / 255
     return (np.clip(enlarged(alphas[0]), 0, 1), np.clip(enlarged(alphas[plank]), 0, 1),
-            edges[0], edges[plank], when)
+            edges[0], edges[plank], seams, when)
 
 
-def draw(stand, plank, stand_edge, plank_edge, when, stripes, duty, least, soften, solid):
+def draw(stand, plank, stand_edge, plank_edge, seams, when, stripes, duty, least, soften,
+         solid):
     channel = CHANNEL * SUPER
     rows = np.where(stand > 0.5)[0]
     chest = rows.min() + CHEST * (rows.max() - rows.min())
@@ -144,6 +157,7 @@ def draw(stand, plank, stand_edge, plank_edge, when, stripes, duty, least, softe
         phase = phase / 2 ** np.clip(halvings, 0, 4)
     value = softened((covered & (phase - np.floor(phase) < duty)).astype("float32"),
                      soften * SUPER)
+    value *= 1 - np.clip((seams - 0.12) * 8, 0, 1)
     if solid:
         value = np.maximum(value * edge(plank_edge - channel), plank)
     else:
