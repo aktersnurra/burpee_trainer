@@ -4,8 +4,9 @@ The icon is the whole burpee on one spot, in ivory (`#F4F2EE`) on ink (`#20201D`
 loader's standing pose is solid and in front. Behind it the body goes down through the
 squat to the push-up, and the ground it covers on the way is striped by when it gets
 there: each pose's outline flows into the next, so the squat's heads are rings and the
-hips a fan. The push-up is drawn in outline over the stripes. The favicon sizes have
-fewer, heavier stripes and a solid push-up.
+hips a fan. The push-up is drawn in outline over the stripes. Where the stripes would
+crowd there are half as many. The 180 and 192px exports have fewer, wider stripes, and
+the favicon sizes fewer still and a solid push-up.
 
 | File | Purpose |
 |---|---|

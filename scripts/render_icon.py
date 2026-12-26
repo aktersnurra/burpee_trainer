@@ -5,7 +5,8 @@ The whole burpee on one spot. The loader's standing pose is solid and in front; 
 the body goes down through the squat to the push-up. The ground the body covers on the
 way is striped by when it gets there: each pose's outline flows into the next, so the
 squat's heads are rings and the hips a fan. The push-up is drawn in outline over the
-stripes; at the favicon sizes it is solid. Ivory on ink.
+stripes. The smaller the export, the fewer and wider the stripes; at the favicon sizes
+the push-up is solid. Ivory on ink.
 """
 from io import BytesIO
 from pathlib import Path
@@ -21,17 +22,22 @@ IVORY = np.array([244, 242, 238], dtype="float32")  # base-100 #F4F2EE
 INK = np.array([32, 32, 29], dtype="float32")  # base-content #20201D
 SIZE = 1024
 SUPER = 2  # painted at twice the size, then reduced: smooth edges
-SCALE = 4.5  # the 256px poses are drawn this many times their size
+SCALE = 4.8  # the 256px poses are drawn this many times their size
 POSES = (0, 1, 2, 3, 5, 6, 7)  # the way down, in loader-poses.zip: standing first
 PLANK = 6  # the push-up, drawn behind the standing pose
 CHANNEL = 11  # ink round the solid figures, in 1024px units
 LINE = 7  # the push-up's outline
+GAP = 5  # ink on each side of that outline
+CHEST = 0.27  # this far down the standing pose; above it the first lean leaves no stripes
 
-# `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide;
-# stripes thinner than about `soften` px (of 1024) close up or drop out.
-ICON = dict(stripes=5, duty=0.5, soften=1.4, solid=False)
-# The favicon sizes: fewer, heavier stripes and a solid push-up.
-SMALL = dict(stripes=2, duty=0.55, soften=5.0, solid=True)
+# `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide.
+# Where a stripe and its gap would be narrower than `least` px (of 1024) there are half
+# as many, or a quarter; stripes thinner than about `soften` px close up or drop out.
+ICON = dict(stripes=5, duty=0.5, least=7, soften=1.4, solid=False)
+# As the home screen shows it, 180 and 192px: fewer, wider stripes.
+HOME = dict(stripes=3, duty=0.5, least=16, soften=2.5, solid=False)
+# The favicon sizes: fewer and heavier still, and a solid push-up.
+SMALL = dict(stripes=2, duty=0.55, least=0, soften=5.0, solid=True)
 
 
 def pose(poses, index):
@@ -89,6 +95,20 @@ def softened(value, radius):
     return np.clip((np.asarray(blurred, dtype="float32") / 255 - 0.5) * radius * 3 + 0.5, 0, 1)
 
 
+def blurred(field, radius):
+    """A Gaussian blur of a float field."""
+    reach = int(3 * radius)
+    weights = np.exp(-0.5 * (np.arange(-reach, reach + 1) / radius) ** 2)
+    weights /= weights.sum()
+    for axis in (0, 1):
+        padded = np.concatenate([field.take([0] * reach, axis), field,
+                                 field.take([-1] * reach, axis)], axis)
+        size = field.shape[axis]
+        field = sum(weight * padded.take(range(at, at + size), axis)
+                    for at, weight in enumerate(weights)).astype("float32")
+    return field
+
+
 def fields(poses):
     """The two solid figures with the distance to each one's edge, and for every pixel
     when the body first covers it: 0 standing, 1 in the next pose, and between the two
@@ -106,16 +126,29 @@ def fields(poses):
             edges[0], edges[plank], when)
 
 
-def draw(stand, plank, stand_edge, plank_edge, when, stripes, duty, soften, solid):
+def draw(stand, plank, stand_edge, plank_edge, when, stripes, duty, least, soften, solid):
     channel = CHANNEL * SUPER
+    rows = np.where(stand > 0.5)[0]
+    chest = rows.min() + CHEST * (rows.max() - rows.min())
     covered = np.isfinite(when) & (when > 0)
-    phase = np.where(covered, when, 0) * stripes
+    covered &= ~((when <= 1) & (np.arange(len(when))[:, None] < chest))
+    when = np.where(covered, when, 0)
+    phase = when * stripes
+    if least:
+        # How fast the stripes come, evened out over the ground round about.
+        down, across = np.gradient(when)
+        crowd = blurred(np.where(covered, np.minimum(np.hypot(down, across), 0.2), 0),
+                        10 * SUPER) / np.maximum(blurred(covered.astype("float32"),
+                                                         10 * SUPER), 1e-3)
+        halvings = np.ceil(np.log2(np.maximum(least * SUPER * crowd * stripes, 1e-6)))
+        phase = phase / 2 ** np.clip(halvings, 0, 4)
     value = softened((covered & (phase - np.floor(phase) < duty)).astype("float32"),
                      soften * SUPER)
     if solid:
         value = np.maximum(value * edge(plank_edge - channel), plank)
     else:
         line = LINE * SUPER / 2
+        value *= edge(np.abs(plank_edge + line) - line - GAP * SUPER)
         value = np.maximum(value, edge(line - np.abs(plank_edge + line)))
     value = np.maximum(value * edge(stand_edge - channel), stand)
     # Centred on what is drawn.
@@ -130,10 +163,12 @@ def draw(stand, plank, stand_edge, plank_edge, when, stripes, duty, soften, soli
 def main():
     with zipfile.ZipFile(BRANDING / "loader-poses.zip") as poses:
         drawn = fields(poses)
-    icon, small = draw(*drawn, **ICON), draw(*drawn, **SMALL)
+    icon, home, small = (draw(*drawn, **how) for how in (ICON, HOME, SMALL))
     icon.save(BRANDING / "icon-1024.png", optimize=True)
-    for name, size in (("icon-512", 512), ("icon-192", 192), ("apple-touch-icon", 180)):
-        icon.resize((size, size), Image.Resampling.LANCZOS).save(
+    icon.resize((512, 512), Image.Resampling.LANCZOS).save(
+        STATIC / "images/icon-512.png", optimize=True)
+    for name, size in (("icon-192", 192), ("apple-touch-icon", 180)):
+        home.resize((size, size), Image.Resampling.LANCZOS).save(
             STATIC / f"images/{name}.png", optimize=True)
     small.resize((32, 32), Image.Resampling.LANCZOS).save(
         STATIC / "images/favicon-32.png", optimize=True)
