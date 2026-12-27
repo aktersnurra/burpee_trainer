@@ -6,7 +6,7 @@ the body goes down through the squat to the push-up. The ground the body covers 
 way is striped by when it gets there: each pose's outline flows into the next, so the
 squat's heads are rings and the hips a fan. The push-up is drawn in outline over the
 stripes. The smaller the export, the fewer and wider the stripes; at the favicon sizes
-the push-up is solid. Ivory on ink.
+the push-up is solid. Ivory on ink, and a second set in ink on ivory.
 """
 from io import BytesIO
 from pathlib import Path
@@ -30,6 +30,7 @@ LINE = 7  # the push-up's outline
 GAP = 5  # ink on each side of that outline
 SEAM = 2.5  # half the ink line where the stripes of two steps meet and do not match
 JUMP = 0.05  # they do not match where the time jumps this much of a step in a pixel
+SHIFT = 0.25  # of a stripe and its gap: where the stripes fall; here the squat's head closes
 CHEST = 0.27  # this far down the standing pose; above it the first lean leaves no stripes
 
 # `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide.
@@ -37,7 +38,7 @@ CHEST = 0.27  # this far down the standing pose; above it the first lean leaves 
 # as many, or a quarter, and where they would still be narrower than `clear` px there is
 # ink; stripes thinner than about `soften` px close up or drop out.
 ICON = dict(stripes=3, duty=0.5, least=8, clear=8, soften=2.5, solid=False)
-# As the home screen shows it, 180 and 192px: fewer, wider stripes.
+# As the home screen shows it, 180 and 192px: wider stripes.
 HOME = dict(stripes=3, duty=0.5, least=9, clear=9, soften=3.0, solid=False)
 # The favicon sizes: fewer and heavier still, and a solid push-up.
 SMALL = dict(stripes=2, duty=0.55, least=0, clear=0, soften=5.0, solid=True)
@@ -146,7 +147,7 @@ def draw(stand, plank, stand_edge, plank_edge, seams, when, stripes, duty, least
     covered = np.isfinite(when) & (when > 0)
     covered &= ~((when <= 1) & (np.arange(len(when))[:, None] < chest))
     when = np.where(covered, when, 0)
-    phase = when * stripes
+    phase = when * stripes + SHIFT
     down, across = np.gradient(when)
     pace = stripes * np.hypot(down, across)
     if least:
@@ -176,23 +177,27 @@ def draw(stand, plank, stand_edge, plank_edge, seams, when, stripes, duty, least
     side = SIZE * SUPER
     value = np.roll(value, (side // 2 - (rows.min() + rows.max()) // 2,
                             side // 2 - (columns.min() + columns.max()) // 2), (0, 1))[..., None]
-    image = Image.fromarray(np.rint(INK * (1 - value) + IVORY * value).astype("uint8"))
-    return image.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+    # Ivory on ink, and for a light ground ink on ivory.
+    return [Image.fromarray(np.rint(ground * (1 - value) + figure * value).astype("uint8"))
+            .resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+            for ground, figure in ((INK, IVORY), (IVORY, INK))]
 
 
 def main():
     with zipfile.ZipFile(BRANDING / "loader-poses.zip") as poses:
         drawn = fields(poses)
     icon, home, small = (draw(*drawn, **how) for how in (ICON, HOME, SMALL))
-    icon.save(BRANDING / "icon-1024.png", optimize=True)
-    icon.resize((512, 512), Image.Resampling.LANCZOS).save(
-        STATIC / "images/icon-512.png", optimize=True)
-    for name, size in (("icon-192", 192), ("apple-touch-icon", 180)):
-        home.resize((size, size), Image.Resampling.LANCZOS).save(
-            STATIC / f"images/{name}.png", optimize=True)
-    small.resize((32, 32), Image.Resampling.LANCZOS).save(
+    for name, at in (("icon", 0), ("icon-light", 1)):
+        icon[at].save(BRANDING / f"{name}-1024.png", optimize=True)
+        icon[at].resize((512, 512), Image.Resampling.LANCZOS).save(
+            STATIC / f"images/{name}-512.png", optimize=True)
+        home[at].resize((192, 192), Image.Resampling.LANCZOS).save(
+            STATIC / f"images/{name}-192.png", optimize=True)
+    home[0].resize((180, 180), Image.Resampling.LANCZOS).save(
+        STATIC / "images/apple-touch-icon.png", optimize=True)
+    small[0].resize((32, 32), Image.Resampling.LANCZOS).save(
         STATIC / "images/favicon-32.png", optimize=True)
-    small.resize((48, 48), Image.Resampling.LANCZOS).save(
+    small[0].resize((48, 48), Image.Resampling.LANCZOS).save(
         STATIC / "favicon.ico", sizes=[(48, 48), (32, 32), (16, 16)])
 
 

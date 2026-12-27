@@ -6,8 +6,8 @@ squat to the push-up, and the ground it covers on the way is striped by when it 
 there: each pose's outline flows into the next, so the squat's heads are rings and the
 hips a fan. The push-up is drawn in outline over the stripes. Where the stripes of
 two steps meet and do not match, a line of ink parts them; where they would crowd into
-grey there are half as many, or none. The 180 and 192px exports have fewer, wider stripes, and
-the favicon sizes fewer still and a solid push-up.
+grey there are half as many, or none. The 180 and 192px exports have wider stripes, and the favicon
+sizes fewer and a solid push-up.
 
 | File | Purpose |
 |---|---|
@@ -17,8 +17,9 @@ the favicon sizes fewer still and a solid push-up.
 | `../../priv/static/images/apple-touch-icon.png` | 180 × 180 iOS home-screen icon |
 | `../../priv/static/images/favicon-32.png` | 32 × 32 browser icon |
 | `../../priv/static/favicon.ico` | Multi-size ICO browser fallback |
+| `icon-light-1024.png`, `../../priv/static/images/icon-light-512.png`, `icon-light-192.png` | The same in ink on ivory, for a light ground; nothing links them yet |
 
-The exports have an opaque ink background; the 1024px export stays outside the public
+The exports have an opaque background, ink but for the light set; the 1024px export stays outside the public
 assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
 `loader-poses.zip` and writes every file above; which poses it goes through and how many
 stripes there are to a step are its settings. Rerun the launch screens after it.
