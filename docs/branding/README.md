@@ -1,20 +1,31 @@
 # Burpee Trainer icon
 
-The icon depicts the six-count burpee as overlapping movement around a standing
-figure, in cream on black. Imported from the approved burpee icon package.
+The icon is Leonardo's Vitruvian Man doing a burpee, in the lines of the Mexico 68
+identity, ivory (`#F4F2EE`) on ink (`#20201D`). One body stands on one spot in four of
+the loader's poses: standing, solid and in front, and behind it the squat, the hands on
+the floor and the push-up, each a dark shape with an outline, the nearer hiding the
+farther. They stand in a square as tall as the body and as wide as the push-up, and in a
+circle about the navel that rests on the ground. Lines follow the bodies' outline
+outward, evenly spaced, and fill the circle. The standing pose is tidied into one
+figure: the channels along its back and between its legs are filled and the back's line
+is evened out; the arm's line stays. The 180 and
+192px exports have fewer, heavier lines; the favicon sizes are the standing pose and
+the push-up, filled.
 
 | File | Purpose |
 |---|---|
-| `icon-master.png` | 1254 × 1254 raster master for future exports |
-| `icon-1024.png` | 1024 × 1024 high-resolution export |
+| `icon-1024.png` | 1024 × 1024 master export |
 | `../../priv/static/images/icon-512.png` | 512 × 512 PWA icon |
 | `../../priv/static/images/icon-192.png` | 192 × 192 PWA icon |
 | `../../priv/static/images/apple-touch-icon.png` | 180 × 180 iOS home-screen icon |
 | `../../priv/static/images/favicon-32.png` | 32 × 32 browser icon |
 | `../../priv/static/favicon.ico` | Multi-size ICO browser fallback |
+| `icon-light-1024.png`, `../../priv/static/images/icon-light-512.png`, `icon-light-192.png` | The same in ink on ivory, for a light ground; the launch screens are drawn from the first |
 
-These files have an opaque black background; the master is a raster image, not
-an editable SVG. The master and 1024px export stay outside the public assets.
+The exports have an opaque background, ink but for the light set; the 1024px export stays outside the public
+assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
+`loader-poses.zip` and writes every file above; which poses it draws and how far apart
+and how thick the lines are are its settings. Rerun the launch screens after it.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
@@ -27,8 +38,8 @@ digested assets.
 
 ## Approved loading animation
 
-The loader uses illustrated poses based on the logo's sculpted ivory silhouette
-and black contour channels. It performs a six-count military burpee, including
+The loader uses illustrated poses: a sculpted ivory silhouette with black contour
+channels. The icon is drawn from four of them. It performs a six-count military burpee, including
 the push-up, with no upward jump or clap.
 
 The approved version has a deliberate pose-by-pose rhythm: 19 source frames over
@@ -50,8 +61,9 @@ accessible loading announcements.
 
 ## Launch screens
 
-`apple-touch-startup-image` files in `priv/static/images/startup/` show the app icon on
-the warm-stone background while a home-screen launch loads. Regenerate them with
+`apple-touch-startup-image` files in `priv/static/images/startup/` show the light icon's
+drawing, in ink with no tile, on the warm-stone background while a home-screen launch
+loads. Regenerate them with
 `python3 scripts/render_startup_screens.py` (Pillow required). iOS caches launch images
 per home-screen shortcut: remove and re-add the shortcut to see a new one.
 
