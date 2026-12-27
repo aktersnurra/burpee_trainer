@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Draw the app icon and export every size (Python 3, Pillow, NumPy).
 
-The whole burpee on one spot. The loader's standing pose is solid and in front; behind it
-the body goes down through the squat to the push-up. The ground the body covers on the
-way is striped by when it gets there: each pose's outline flows into the next, so the
-squat's heads are rings and the hips a fan. The push-up is drawn in outline over the
-stripes. The smaller the export, the fewer and wider the stripes; at the favicon sizes
-the push-up is solid. Ivory on ink, and a second set in ink on ivory.
+Leonardo's Vitruvian Man doing a burpee, in the lines of the Mexico 68 identity. One
+body on one spot in four of the loader's poses: standing, solid and in front, and behind
+it the squat, the hands on the floor and the push-up, each a dark shape with an outline,
+the nearer hiding the farther. They stand in a square as tall as the body and as wide as
+the push-up, and in a circle about the navel that rests on the ground. Lines follow the
+bodies' outline outward, evenly spaced, and fill the circle. The smaller the export, the
+fewer and heavier the lines; the favicon sizes are the standing pose and the push-up,
+filled. Ivory on ink, and a second set in ink on ivory.
 """
 from io import BytesIO
 from pathlib import Path
@@ -22,26 +24,22 @@ IVORY = np.array([244, 242, 238], dtype="float32")  # base-100 #F4F2EE
 INK = np.array([32, 32, 29], dtype="float32")  # base-content #20201D
 SIZE = 1024
 SUPER = 2  # painted at twice the size, then reduced: smooth edges
-SCALE = 4.8  # the 256px poses are drawn this many times their size
-POSES = (0, 1, 2, 3, 5, 6, 7)  # the way down, in loader-poses.zip: standing first
-PLANK = 6  # the push-up, drawn behind the standing pose
-CHANNEL = 11  # ink round the solid figures, in 1024px units
-LINE = 7  # the push-up's outline
-GAP = 5  # ink on each side of that outline
-SEAM = 2.5  # half the ink line where the stripes of two steps meet and do not match
-JUMP = 0.05  # they do not match where the time jumps this much of a step in a pixel
-SHIFT = 0.25  # of a stripe and its gap: where the stripes fall; here the squat's head closes
-CHEST = 0.27  # this far down the standing pose; above it the first lean leaves no stripes
+SCALE = 3.7  # the 256px poses are drawn this many times their size
+POSES = (0, 2, 3, 6)  # in loader-poses.zip: standing, the squat, hands down, the push-up
+NAVEL = 0.6  # of the body's height above the ground: the circle's centre and radius
+CHANNEL = 11  # ink round the standing pose, in 1024px units
+# The standing pose is tidied: strips thinner than twice STRIP go (the one along the
+# back), and behind the body's middle and below WAIST gaps up to twice JOIN wide close
+# (the far leg joins the near one). The arm's line stays.
+STRIP, JOIN, WAIST, BEHIND = 5, 16, 0.40, 0.44
 
-# `stripes` to each step from one pose to the next, a stripe `duty` of its pair wide.
-# Where a stripe and its gap would be narrower than `least` px (of 1024) there are half
-# as many, or a quarter, and where they would still be narrower than `clear` px there is
-# ink; stripes thinner than about `soften` px close up or drop out.
-ICON = dict(stripes=3, duty=0.5, least=8, clear=8, soften=2.5, solid=False)
-# As the home screen shows it, 180 and 192px: wider stripes.
-HOME = dict(stripes=3, duty=0.5, least=9, clear=9, soften=3.0, solid=False)
-# The favicon sizes: fewer and heavier still, and a solid push-up.
-SMALL = dict(stripes=2, duty=0.55, least=0, clear=0, soften=5.0, solid=True)
+# Lines every `period` px (of 1024), `weight` thick; the poses' outlines are `outline`
+# thick and the circle and square `frame`.
+ICON = dict(period=13, weight=4.5, outline=6, frame=4.5)
+# As the home screen shows it, 180 and 192px.
+HOME = dict(period=20, weight=7.5, outline=8, frame=6)
+# The favicon sizes: no lines; the push-up is filled and the two poses fill the square.
+SMALL = dict(period=None, weight=0, outline=0, frame=0)
 
 
 def pose(poses, index):
@@ -76,29 +74,6 @@ def distance(mask):
     return np.sqrt(squared)
 
 
-def signed(alpha):
-    """Distance to the figure's edge: negative inside it."""
-    inside = alpha >= 0.5
-    return distance(inside) - distance(~inside)
-
-
-def enlarged(field):
-    side = SIZE * SUPER
-    return np.asarray(Image.fromarray(field).resize((side, side), Image.Resampling.BICUBIC),
-                      dtype="float32")
-
-
-def edge(value):
-    return np.clip(value + 0.5, 0, 1)
-
-
-def softened(value, radius):
-    """Blurred and made crisp again: stripes thinner than the radius close up or go."""
-    blurred = Image.fromarray(np.rint(value * 255).astype("uint8")).filter(
-        ImageFilter.GaussianBlur(radius))
-    return np.clip((np.asarray(blurred, dtype="float32") / 255 - 0.5) * radius * 3 + 0.5, 0, 1)
-
-
 def blurred(field, radius):
     """A Gaussian blur of a float field."""
     reach = int(3 * radius)
@@ -113,80 +88,94 @@ def blurred(field, radius):
     return field
 
 
+def tidied(inside):
+    """The standing pose as one figure: see STRIP."""
+    figure = distance(distance(~inside) > STRIP) <= STRIP
+    joined = distance(~(distance(figure) < JOIN)) > JOIN
+    rows = np.where(joined.any(1))[0]
+    across = np.arange(inside.shape[1])[None, :]
+    left = np.where(joined, across, inside.shape[1]).min(1)[:, None]
+    right = np.where(joined, across, 0).max(1)[:, None]
+    behind = across < left + BEHIND * (right - left)
+    below = np.arange(len(inside))[:, None] > rows.min() + WAIST * (rows.max() - rows.min())
+    return figure | (joined & behind & below)
+
+
+def outlined(inside, smooth):
+    """Distance to the figure's edge, negative inside it, at SUPER times the size."""
+    edge_ = (distance(inside) - distance(~inside)).astype("float32")
+    side = SIZE * SUPER
+    large = np.asarray(Image.fromarray(edge_).resize((side, side), Image.Resampling.BICUBIC),
+                       dtype="float32") * SUPER
+    return blurred(large, smooth * SUPER)
+
+
+def edge(value):
+    return np.clip(value + 0.5, 0, 1)
+
+
+def lines(reach, period, weight):
+    """Lines where `reach` is a whole number of periods."""
+    away = np.abs(reach / period - np.rint(reach / period)) * period
+    return edge(weight / 2 - away)
+
+
 def fields(poses):
-    """The two solid figures with the distance to each one's edge, and for every pixel
-    when the body first covers it: 0 standing, 1 in the next pose, and between the two
-    where the one outline flows into the other."""
-    alphas = [pose(poses, index) for index in POSES]
-    edges = [enlarged(signed(alpha)) * SUPER for alpha in alphas]
-    when = np.where(edges[0] <= 0, 0, np.inf).astype("float32")
-    for step in range(len(edges) - 1):
-        here, there = edges[step], edges[step + 1]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            crossing = step + here / (here - there)
-        when = np.where(np.isinf(when) & (there <= 0), crossing, when)
-    plank = POSES.index(PLANK)
-    # Where ground one step covered lies against ground a later one did, the time jumps.
-    known = np.where(np.isfinite(when), when, np.nan)
-    jump = np.zeros_like(when)
-    for axis in (0, 1):
-        step = np.abs(np.diff(known, axis=axis, append=np.nan))
-        step = np.nan_to_num(step)
-        jump = np.maximum(jump, np.maximum(step, np.roll(step, 1, axis)))
-    seams = np.asarray(Image.fromarray(((jump > JUMP) * 255).astype("uint8")).filter(
-        ImageFilter.GaussianBlur(SEAM * SUPER)), dtype="float32") / 255
-    return (np.clip(enlarged(alphas[0]), 0, 1), np.clip(enlarged(alphas[plank]), 0, 1),
-            edges[0], edges[plank], seams, when)
+    """Distance to each pose's outline, the standing one tidied."""
+    masks = [pose(poses, index) >= 0.5 for index in POSES]
+    return [outlined(tidied(masks[0]), 2.2)] + [outlined(mask, 1.2) for mask in masks[1:]]
 
 
-def draw(stand, plank, stand_edge, plank_edge, seams, when, stripes, duty, least, soften,
-         clear, solid):
-    channel = CHANNEL * SUPER
-    rows = np.where(stand > 0.5)[0]
-    chest = rows.min() + CHEST * (rows.max() - rows.min())
-    covered = np.isfinite(when) & (when > 0)
-    covered &= ~((when <= 1) & (np.arange(len(when))[:, None] < chest))
-    when = np.where(covered, when, 0)
-    phase = when * stripes + SHIFT
-    down, across = np.gradient(when)
-    pace = stripes * np.hypot(down, across)
-    if least:
-        # How fast the stripes come, evened out over the ground round about.
-        crowd = blurred(np.where(covered, np.minimum(np.hypot(down, across), 0.2), 0),
-                        10 * SUPER) / np.maximum(blurred(covered.astype("float32"),
-                                                         10 * SUPER), 1e-3)
-        halvings = np.ceil(np.log2(np.maximum(least * SUPER * crowd * stripes, 1e-6)))
-        phase = phase / 2 ** np.clip(halvings, 0, 5)
-        pace = pace / 2 ** np.clip(halvings, 0, 5)
-    value = softened((covered & (phase - np.floor(phase) < duty)).astype("float32"),
-                     soften * SUPER)
-    if clear:
-        # Ink where a stripe and its gap would still be narrower than `clear` px.
-        pace = blurred(np.where(covered, np.minimum(pace, 1), 0).astype("float32"), 4 * SUPER)
-        value *= edge((1 / (clear * SUPER) - pace) * 400)
-    value *= 1 - np.clip((seams - 0.12) * 8, 0, 1)
-    if solid:
-        value = np.maximum(value * edge(plank_edge - channel), plank)
+def draw(edges, period, weight, outline, frame):
+    period, weight, outline, frame = (
+        value and value * SUPER for value in (period, weight, outline, frame))
+    side = SIZE * SUPER
+    y, x = np.mgrid[0:side, 0:side].astype("float32")
+    stand, plank = edges[0], edges[-1]
+    rows = np.where(stand < 0)[0]
+    top, ground = rows.min(), rows.max()
+    columns = np.where(plank < 0)[1]
+    left, right = columns.min(), columns.max()
+    value = np.zeros((side, side), dtype="float32")
+    if period:
+        # The circle about the navel, and the square: the body tall, the push-up wide.
+        radius = NAVEL * (ground - top)
+        circle = np.hypot(x - (left + right) / 2, y - (ground - radius)) - radius
+        margin = 2 * frame
+        square = np.maximum(np.abs(x - (left + right) / 2) - (right - left) / 2 - margin,
+                            np.maximum(top - margin - y, y - ground - frame))
+        bodies = np.min(edges, 0)
+        value = lines(bodies, period, weight) * edge(-circle)
+        value = np.maximum(value, edge(frame / 2 - np.abs(circle)))
+        value = np.maximum(value, edge(frame / 2 - np.abs(square)))
+        value *= edge(bodies - period / 2)
+        # The farthest pose first; each nearer one hides what is behind it.
+        for pose_edge in reversed(edges[1:]):
+            value = np.maximum(value * edge(pose_edge - outline / 2),
+                               edge(outline / 2 - np.abs(pose_edge + outline / 2)))
     else:
-        line = LINE * SUPER / 2
-        value *= edge(np.abs(plank_edge + line) - line - GAP * SUPER)
-        value = np.maximum(value, edge(line - np.abs(plank_edge + line)))
-    value = np.maximum(value * edge(stand_edge - channel), stand)
+        value = edge(-plank)
+    value = np.maximum(value * edge(stand - CHANNEL * SUPER), edge(-stand))
     # Centred on what is drawn.
     rows, columns = np.where(value > 0.5)
-    side = SIZE * SUPER
     value = np.roll(value, (side // 2 - (rows.min() + rows.max()) // 2,
-                            side // 2 - (columns.min() + columns.max()) // 2), (0, 1))[..., None]
+                            side // 2 - (columns.min() + columns.max()) // 2), (0, 1))
+    if not period:
+        # Enlarged to fill the square.
+        keep = side // 2 - max(rows.max() - rows.min(), columns.max() - columns.min()) // 2
+        keep = max(keep - side // 12, 0)
+        value = value[keep:side - keep, keep:side - keep]
+    value = value[..., None]
     # Ivory on ink, and for a light ground ink on ivory.
-    return [Image.fromarray(np.rint(ground * (1 - value) + figure * value).astype("uint8"))
+    return [Image.fromarray(np.rint(ground_ * (1 - value) + figure * value).astype("uint8"))
             .resize((SIZE, SIZE), Image.Resampling.LANCZOS)
-            for ground, figure in ((INK, IVORY), (IVORY, INK))]
+            for ground_, figure in ((INK, IVORY), (IVORY, INK))]
 
 
 def main():
     with zipfile.ZipFile(BRANDING / "loader-poses.zip") as poses:
-        drawn = fields(poses)
-    icon, home, small = (draw(*drawn, **how) for how in (ICON, HOME, SMALL))
+        edges = fields(poses)
+    icon, home, small = (draw(edges, **how) for how in (ICON, HOME, SMALL))
     for name, at in (("icon", 0), ("icon-light", 1)):
         icon[at].save(BRANDING / f"{name}-1024.png", optimize=True)
         icon[at].resize((512, 512), Image.Resampling.LANCZOS).save(

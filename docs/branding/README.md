@@ -1,13 +1,15 @@
 # Burpee Trainer icon
 
-The icon is the whole burpee on one spot, in ivory (`#F4F2EE`) on ink (`#20201D`). The
-loader's standing pose is solid and in front. Behind it the body goes down through the
-squat to the push-up, and the ground it covers on the way is striped by when it gets
-there: each pose's outline flows into the next, so the squat's heads are rings and the
-hips a fan. The push-up is drawn in outline over the stripes. Where the stripes of
-two steps meet and do not match, a line of ink parts them; where they would crowd into
-grey there are half as many, or none. The 180 and 192px exports have wider stripes, and the favicon
-sizes fewer and a solid push-up.
+The icon is Leonardo's Vitruvian Man doing a burpee, in the lines of the Mexico 68
+identity, ivory (`#F4F2EE`) on ink (`#20201D`). One body stands on one spot in four of
+the loader's poses: standing, solid and in front, and behind it the squat, the hands on
+the floor and the push-up, each a dark shape with an outline, the nearer hiding the
+farther. They stand in a square as tall as the body and as wide as the push-up, and in a
+circle about the navel that rests on the ground. Lines follow the bodies' outline
+outward, evenly spaced, and fill the circle. The standing pose is tidied into one
+figure: the strip along its back is gone and its far leg joins the near one. The 180 and
+192px exports have fewer, heavier lines; the favicon sizes are the standing pose and
+the push-up, filled.
 
 | File | Purpose |
 |---|---|
@@ -21,8 +23,8 @@ sizes fewer and a solid push-up.
 
 The exports have an opaque background, ink but for the light set; the 1024px export stays outside the public
 assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
-`loader-poses.zip` and writes every file above; which poses it goes through and how many
-stripes there are to a step are its settings. Rerun the launch screens after it.
+`loader-poses.zip` and writes every file above; which poses it draws and how far apart
+and how thick the lines are are its settings. Rerun the launch screens after it.
 
 The root layout links the favicons and Apple touch icon. The existing
 `priv/static/manifest.webmanifest` lists the install icons and retains the app's
@@ -36,7 +38,7 @@ digested assets.
 ## Approved loading animation
 
 The loader uses illustrated poses: a sculpted ivory silhouette with black contour
-channels. The icon is drawn from two of them. It performs a six-count military burpee, including
+channels. The icon is drawn from four of them. It performs a six-count military burpee, including
 the push-up, with no upward jump or clap.
 
 The approved version has a deliberate pose-by-pose rhythm: 19 source frames over
