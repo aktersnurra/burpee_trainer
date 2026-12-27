@@ -17,7 +17,7 @@ sizes fewer and a solid push-up.
 | `../../priv/static/images/apple-touch-icon.png` | 180 × 180 iOS home-screen icon |
 | `../../priv/static/images/favicon-32.png` | 32 × 32 browser icon |
 | `../../priv/static/favicon.ico` | Multi-size ICO browser fallback |
-| `icon-light-1024.png`, `../../priv/static/images/icon-light-512.png`, `icon-light-192.png` | The same in ink on ivory, for a light ground; nothing links them yet |
+| `icon-light-1024.png`, `../../priv/static/images/icon-light-512.png`, `icon-light-192.png` | The same in ink on ivory, for a light ground; the launch screens are drawn from the first |
 
 The exports have an opaque background, ink but for the light set; the 1024px export stays outside the public
 assets. `python3 scripts/render_icon.py` (Pillow and NumPy required) draws the icon from
@@ -58,8 +58,9 @@ accessible loading announcements.
 
 ## Launch screens
 
-`apple-touch-startup-image` files in `priv/static/images/startup/` show the app icon on
-the warm-stone background while a home-screen launch loads. Regenerate them with
+`apple-touch-startup-image` files in `priv/static/images/startup/` show the light icon's
+drawing, in ink with no tile, on the warm-stone background while a home-screen launch
+loads. Regenerate them with
 `python3 scripts/render_startup_screens.py` (Pillow required). iOS caches launch images
 per home-screen shortcut: remove and re-add the shortcut to see a new one.
 
