@@ -225,7 +225,15 @@ defmodule BurpeeTrainerWeb.Flows.QueueFlowTest do
     queue_over_mcp(scope, plan, later, "Two days to recover first.")
 
     {:ok, home, _} = live(conn, ~p"/")
-    assert has_element?(home, "#home-next-day", Calendar.strftime(later, "%a %-d %b"))
-    assert has_element?(home, "#home-action")
+
+    # On a Saturday or Sunday the later day is in next week, and this week has nothing
+    # planned: Home asks to plan it first.
+    if Date.beginning_of_week(later) == Date.beginning_of_week(today) do
+      assert has_element?(home, "#home-next-day", Calendar.strftime(later, "%a %-d %b"))
+      assert has_element?(home, "#home-action")
+    else
+      assert has_element?(home, "#home-unplanned")
+      refute has_element?(home, "#home-next-day")
+    end
   end
 end
