@@ -36,7 +36,7 @@ CHEST = 0.27  # this far down the standing pose; above it the first lean leaves 
 # Where a stripe and its gap would be narrower than `least` px (of 1024) there are half
 # as many, or a quarter, and where they would still be narrower than `clear` px there is
 # ink; stripes thinner than about `soften` px close up or drop out.
-ICON = dict(stripes=4, duty=0.5, least=8, clear=8, soften=2.5, solid=False)
+ICON = dict(stripes=3, duty=0.5, least=8, clear=8, soften=2.5, solid=False)
 # As the home screen shows it, 180 and 192px: fewer, wider stripes.
 HOME = dict(stripes=3, duty=0.5, least=9, clear=9, soften=3.0, solid=False)
 # The favicon sizes: fewer and heavier still, and a solid push-up.
