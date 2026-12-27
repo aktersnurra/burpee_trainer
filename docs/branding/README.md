@@ -7,7 +7,8 @@ the floor and the push-up, each a dark shape with an outline, the nearer hiding 
 farther. They stand in a square as tall as the body and as wide as the push-up, and in a
 circle about the navel that rests on the ground. Lines follow the bodies' outline
 outward, evenly spaced, and fill the circle. The standing pose is tidied into one
-figure: the strip along its back is gone and its far leg joins the near one. The 180 and
+figure: the channels along its back and between its legs are filled and the back's line
+is evened out; the arm's line stays. The 180 and
 192px exports have fewer, heavier lines; the favicon sizes are the standing pose and
 the push-up, filled.
 

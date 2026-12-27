@@ -28,10 +28,11 @@ SCALE = 3.7  # the 256px poses are drawn this many times their size
 POSES = (0, 2, 3, 6)  # in loader-poses.zip: standing, the squat, hands down, the push-up
 NAVEL = 0.6  # of the body's height above the ground: the circle's centre and radius
 CHANNEL = 11  # ink round the standing pose, in 1024px units
-# The standing pose is tidied: strips thinner than twice STRIP go (the one along the
-# back), and behind the body's middle and below WAIST gaps up to twice JOIN wide close
-# (the far leg joins the near one). The arm's line stays.
-STRIP, JOIN, WAIST, BEHIND = 5, 16, 0.40, 0.44
+# The standing pose is tidied into one figure. Its back, from NECK of its height down, is
+# its outermost line evened out over EVEN px, and the figure is filled from there to
+# BEHIND of its width: the channel along the back and the one between the legs close. The
+# arm's line stays. Gaps up to twice JOIN wide count as inside when the back is found.
+JOIN, NECK, BEHIND, EVEN = 16, 0.14, 0.44, 10
 
 # Lines every `period` px (of 1024), `weight` thick; the poses' outlines are `outline`
 # thick and the circle and square `frame`.
@@ -89,16 +90,25 @@ def blurred(field, radius):
 
 
 def tidied(inside):
-    """The standing pose as one figure: see STRIP."""
-    figure = distance(distance(~inside) > STRIP) <= STRIP
-    joined = distance(~(distance(figure) < JOIN)) > JOIN
+    """The standing pose as one figure: see JOIN."""
+    size = len(inside)
+    across = np.arange(size)
+    joined = distance(~(distance(inside) < JOIN)) > JOIN
+    left = np.where(joined, across[None, :], size).min(1).astype("float32")
+    right = np.where(joined, across[None, :], 0).max(1)
     rows = np.where(joined.any(1))[0]
-    across = np.arange(inside.shape[1])[None, :]
-    left = np.where(joined, across, inside.shape[1]).min(1)[:, None]
-    right = np.where(joined, across, 0).max(1)[:, None]
-    behind = across < left + BEHIND * (right - left)
-    below = np.arange(len(inside))[:, None] > rows.min() + WAIST * (rows.max() - rows.min())
-    return figure | (joined & behind & below)
+    body = rows[rows > rows[0] + NECK * (rows[-1] - rows[0])]
+    weights = np.exp(-0.5 * (np.arange(-3 * EVEN, 3 * EVEN + 1) / EVEN) ** 2)
+    even = np.convolve(np.pad(left[body], 3 * EVEN, mode="edge"), weights / weights.sum(),
+                       mode="valid")
+    # At the neck and the heel the evened line runs into the figure's own.
+    blend = np.clip(np.minimum(body - body[0], body[-1] - body) / (2 * EVEN), 0, 1)
+    back = left[body] * (1 - blend) + even * blend
+    figure = inside.copy()
+    for row, start in zip(body, back):
+        figure[row, :int(np.ceil(start))] = False
+        figure[row, int(np.ceil(start)):int(left[row] + BEHIND * (right[row] - left[row]))] = True
+    return distance(~(distance(figure) < 3)) > 3  # pinholes close
 
 
 def outlined(inside, smooth):
