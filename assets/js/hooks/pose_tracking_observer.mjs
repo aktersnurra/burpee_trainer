@@ -23,7 +23,9 @@ export function updateTrackingReadiness(state, readiness) {
 	return { ...state, readiness };
 }
 
-export function startTrackingObserver(state, readiness) {
+// A workout picked up again carries the reps counted before (cadenceMs); the camera that
+// counts on starts its own index.
+export function startTrackingObserver(state, readiness, cadenceMs = []) {
 	if (state.mode === "degraded") {
 		return { ...state, readiness };
 	}
@@ -32,6 +34,8 @@ export function startTrackingObserver(state, readiness) {
 		...initialTrackingObserver(),
 		trackerStatus: state.trackerStatus,
 		readiness,
+		cadenceMs: [...cadenceMs],
+		lastTimestampMs: cadenceMs.at(-1) ?? null,
 	};
 	if (state.trackerStatus !== "live") return degrade(next, "tracker_not_live");
 	return { ...next, mode: "observing" };

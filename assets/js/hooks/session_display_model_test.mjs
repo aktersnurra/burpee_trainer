@@ -65,6 +65,8 @@ const runningKeys = [
 	"sessionProgress",
 	"repProgress",
 	"setProgress",
+	"repPosition",
+	"nextReps",
 	"totalDone",
 	"totalTarget",
 	"timeLeftSec",
@@ -134,6 +136,22 @@ test("normal rest reads as a time and derives set progress from immutable work e
 	assert.equal(secondRest.setProgress, "2/3");
 	assert.equal(Object.hasOwn(threeSetTimeline[1], "setProgress"), false);
 	assertLeanContract(firstRest, runningKeys);
+});
+
+test("a rest and a long wait inside a set say where the workout is; work does not", () => {
+	const set = { kind: "work", reps: 4, sec_per_rep: 10, sec_per_burpee: 4 };
+	const timeline = [set, { kind: "rest", duration_sec: 30 }, { ...set, reps: 3 }];
+	const at = (index, phase_elapsed, totalDone) => {
+		const { setProgress, repPosition, nextReps } = runningDisplayModel({
+			timeline,
+			frame: { event: timeline[index], index, phase_elapsed, phase_remaining: 20 },
+			totalDone,
+		});
+		return { setProgress, repPosition, nextReps };
+	};
+	assert.deepEqual(at(1, 10, 4), { setProgress: "1/2", repPosition: "4/7", nextReps: 3 });
+	assert.deepEqual(at(0, 5, 1), { setProgress: "1/2", repPosition: "1/7", nextReps: null });
+	assert.deepEqual(at(0, 1, 0), { setProgress: null, repPosition: null, nextReps: null });
 });
 
 test("rest reads as minutes and seconds, so it is never taken for reps", () => {

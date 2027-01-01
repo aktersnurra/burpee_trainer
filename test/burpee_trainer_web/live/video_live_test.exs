@@ -230,6 +230,64 @@ defmodule BurpeeTrainerWeb.VideoLiveTest do
     assert completed.capture_mode == :tracked
   end
 
+  test "a finish screen the device kept opens again after the connection or the page is lost",
+       %{conn: conn, user: user} do
+    video = video_fixture(%{burpee_count: 100, duration_sec: 1200})
+
+    assert {:ok, started} =
+             Workouts.start_video(Scope.for_user(user), video.id, Ecto.UUID.generate())
+
+    route = ~p"/videos/#{video.id}/session/#{started.id}"
+    rejoin = fn kept -> conn |> put_connect_params(%{"video_finish" => kept}) |> live(route) end
+
+    # Every change reaches the device.
+    {:ok, view, _html} = live(conn, route)
+    render_click(view, "video_ended", %{"watched_sec" => 312})
+    view |> element("#completion-reps-more") |> render_click()
+    view |> element("#session-completion-mood button[phx-value-mood='1']") |> render_click()
+    view |> element("#session-completion-tags button[phx-value-tag='hot']") |> render_click()
+    id = started.id
+
+    assert_push_event(view, "video_finish", %{session_id: ^id, reps: 101, mood: 1, tags: ["hot"]})
+
+    kept = %{
+      "session_id" => id,
+      "watched_sec" => 312,
+      "counted_reps" => nil,
+      "reps" => 101,
+      "mood" => 1,
+      "tags" => ["hot", "unknown"],
+      "note" => "Strong"
+    }
+
+    # Another session's, or one that makes no sense, opens nothing.
+    for other <- [%{kept | "session_id" => id + 1}, %{kept | "watched_sec" => "312"}, "x", nil] do
+      {:ok, view, _html} = rejoin.(other)
+      assert has_element?(view, "#workout-video")
+    end
+
+    # Ended without a connection, the device holds only what the hook knew.
+    {:ok, offline, _html} = rejoin.(%{"session_id" => id, "watched_sec" => 312})
+    assert has_element?(offline, "#session-actual-reps[value='100']")
+
+    {:ok, view, _html} = rejoin.(kept)
+    refute has_element?(view, "#workout-video")
+    refute has_element?(view, "#session-completion-review[data-celebrate]")
+    assert has_element?(view, "#completion-note-input", "Strong")
+    view |> form("#session-completion-form") |> render_submit()
+
+    completed = Repo.get!(WorkoutSession, id)
+    assert completed.burpee_count_actual == 101
+    assert completed.duration_sec_actual == 312
+    assert completed.mood == 1
+    assert completed.tags == "hot"
+    assert completed.note_post == "Strong"
+
+    # Saved, but the answer never arrived: the rejoin goes Home as a save does.
+    saved = ~p"/?#{%{saved: id}}"
+    assert {:error, {:live_redirect, %{to: ^saved}}} = rejoin.(kept)
+  end
+
   test "forged completion fields never complete the session", %{conn: conn, user: user} do
     video = video_fixture(%{burpee_count: 10, duration_sec: 600})
 
@@ -340,11 +398,15 @@ defmodule BurpeeTrainerWeb.VideoLiveTest do
           ~p"/videos/#{video.id}/session/#{foreign.id}",
           ~p"/videos/#{other_video.id}/session/#{mismatch.id}",
           ~p"/videos/#{video.id}/session/#{plan_session.id}",
-          ~p"/videos/#{video.id}/session/#{completed.id}",
           ~p"/videos/#{video.id}/session/2147483647"
         ] do
       assert {:error, {:live_redirect, %{to: "/"}}} = live(conn, path)
     end
+
+    saved = ~p"/?#{%{saved: completed.id}}"
+
+    assert {:error, {:live_redirect, %{to: ^saved}}} =
+             live(conn, ~p"/videos/#{video.id}/session/#{completed.id}")
 
     assert Repo.aggregate(WorkoutSession, :count) == before_count
   end

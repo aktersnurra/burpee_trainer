@@ -345,11 +345,42 @@ body {
 }
 #session-ring.is-pace { border-color: var(--pace-steady); border-width: 4px; }
 
-/* Rest and pause: the foot holds the sets done. */
-#set-progress {
-  color: var(--session-muted);
-  font: 600 44px/1 var(--font-sans);
+/* A rest or a long wait: the foot says where the workout is, sets and reps done of all, under
+   what the next set asks. Read from a metre away, so the figures are large and in ink. */
+.session-position {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px clamp(20px, 9vw, 40px);
+  color: var(--session-ink);
+  text-align: center;
+}
+.session-position [hidden] { display: none; }
+/* The camera stopped counting: the top corner, clear of the title, the number and the foot. */
+.session-night #session-camera-lost {
+  position: absolute;
+  z-index: 20;
+  top: calc(64px + env(safe-area-inset-top));
+  right: 16px;
+}
+/* A short screen leaves less under the disc. */
+@media (max-height: 740px) {
+  .session-night .session-foot { bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .session-position { row-gap: 12px; }
+}
+#rest-next { flex-basis: 100%; margin: 0; font: 600 24px/1 var(--font-sans); letter-spacing: -0.02em; }
+#set-progress,
+#rep-position {
+  display: grid;
+  gap: 8px;
+  font: 600 min(44px, 11vw)/1 var(--font-sans);
   letter-spacing: -0.03em;
+}
+:is(#set-progress, #rep-position)::after {
+  content: attr(data-unit);
+  color: var(--session-muted);
+  font: 400 var(--text-body)/1 var(--font-sans);
+  letter-spacing: 0;
 }
 
 /* The title block shows for the count-in and pause, never over a set or a rest. */

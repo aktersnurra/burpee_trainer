@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import SessionHook from "./session_hook.js";
 import { LEAVING_SAVED } from "../saved_transition.mjs";
+import { loadProgress, saveProgress } from "./session_progress.mjs";
 import { initialFlowState } from "./session_flow_fsm.mjs";
 import { openSessionStore } from "./session_store.mjs";
 import { currentFrame, initialSegmentState } from "./session_segment_fsm.mjs";
@@ -824,6 +825,120 @@ test("a set short when its time ends runs into its rest and counts reps there un
 	at(cutOff, 15.5);
 	cutOff.observePoseRep({ index: 2 });
 	assert.deepEqual(cutOff.tracking.cadenceMs, [2_000]);
+});
+
+function memoryStorage() {
+	const kept = new Map();
+	return {
+		getItem: (key) => kept.get(key) ?? null,
+		setItem: (key, value) => kept.set(key, value),
+		removeItem: (key) => kept.delete(key),
+	};
+}
+
+// A workout the phone closed the page on, opened again on the same session.
+async function reopened({ camera = false, cadence = null, elapsedSec = 12, sessionId = 41 } = {}) {
+	const timeline = [
+		// The first set ended a second early, as the camera counted it.
+		{ kind: "work", reps: 2, sec_per_rep: 4, duration_sec: 7, ended_early: true },
+		{ kind: "rest", duration_sec: 3 },
+		{ kind: "work", reps: 3, sec_per_rep: 4 },
+	];
+	const storage = memoryStorage();
+	saveProgress(
+		{
+			session_id: sessionId,
+			content_hash: "hash-1",
+			elapsed_sec: elapsedSec,
+			timeline,
+			cadence_ms: cadence,
+		},
+		storage,
+	);
+	const ctx = buildHarness({ poseTrackerReady: true, choices: { camera, warmup: true } });
+	const { renderer, audio, wakeLock } = ctx;
+	ctx.progressStorage = storage;
+	ctx.openSessionStore = async () => ({ loadDraft: async () => null, saveDraft: async () => {} });
+	ctx.mounted();
+	Object.assign(ctx, { renderer, audio, wakeLock });
+	await ctx.started;
+	return { ctx, storage, timeline };
+}
+
+test("a workout the phone closed is picked up where it was, without its warmup", async () => {
+	const { ctx, timeline } = await reopened();
+	assert.equal(ctx.flow.mode, "workout_running");
+	assert.deepEqual(ctx.timeline, timeline);
+	ctx.clearCountdown();
+	ctx.beginSegment();
+	assert.equal(ctx.startTime, -12_000);
+	ctx.tick();
+	assert.equal(ctx.segment.clock.elapsedSec, 12);
+	assert.equal(ctx.segment.reps.burpeeCountDone, 2);
+	ctx.destroyed();
+});
+
+test("picked up, the camera counts on from the reps it had; without them the schedule does", async () => {
+	const { ctx } = await reopened({ camera: true, cadence: [3_000, 7_000, 11_000] });
+	assert.equal(ctx.flow.mode, "camera_starting");
+	ctx.activeSegment = "workout";
+	ctx.timeline = ctx.resumeFrom.timeline;
+	ctx.segment = {
+		...ctx.segment,
+		mode: "running",
+		timeline: ctx.timeline,
+		clock: { ...ctx.segment.clock, elapsedSec: 14 },
+	};
+	ctx.tracking = updateTrackingStatus(ctx.tracking, "live");
+	ctx.startPoseObservation();
+	// The new page's camera numbers its reps from one.
+	ctx.observePoseRep({ index: 1 });
+	assert.deepEqual(ctx.tracking.cadenceMs, [3_000, 7_000, 11_000, 14_000]);
+	assert.equal(ctx.cameraSetRepTimes[2].length, 2);
+	ctx.destroyed();
+
+	const lost = await reopened({ camera: true, cadence: null });
+	assert.equal(lost.ctx.flow.captureMode, "no_camera");
+	lost.ctx.destroyed();
+});
+
+test("another session's place is not picked up", async () => {
+	const { ctx } = await reopened({ sessionId: 40 });
+	assert.equal(ctx.resumeFrom, null);
+	assert.equal(ctx.flow.mode, "warmup_running");
+	ctx.destroyed();
+});
+
+test("finishing early before a picked-up workout runs again keeps what was done", async () => {
+	const { ctx, storage } = await reopened();
+	ctx.pauseCountdown();
+	ctx.onFinishEarly();
+	assert.equal(ctx.flow.mode, "completion_review");
+	assert.equal(ctx.flow.completion.burpeeCountActual, 2);
+	assert.equal(ctx.flow.completion.durationSecActual, 12);
+	// The finish screen's draft takes over once it is stored.
+	await ctx.draftWrite;
+	assert.equal(loadProgress({ sessionId: 41, contentHash: "hash-1" }, storage), null);
+	ctx.destroyed();
+});
+
+test("a running workout keeps its place at each counted rep and when the camera is lost", () => {
+	const ctx = trackedContext([{ kind: "work", reps: 5, sec_per_rep: 4 }]);
+	const storage = memoryStorage();
+	Object.assign(ctx, {
+		progressStorage: storage,
+		sessionId: 41,
+		contentHash: "hash-1",
+		startTime: 1,
+		flow: { ...ctx.flow, captureMode: "camera" },
+	});
+	const kept = () => loadProgress({ sessionId: 41, contentHash: "hash-1" }, storage);
+	ctx.observePoseRep({ index: 1 });
+	assert.deepEqual(kept().cadence_ms, [2_500]);
+	assert.equal(kept().elapsed_sec, 2.5);
+	// Once the camera is lost, its count no longer covers the workout.
+	ctx.updatePoseStatus({ state: "lost" });
+	assert.equal(kept().cadence_ms, null);
 });
 
 test("finishing early with the camera completes at once: it happens while paused", () => {

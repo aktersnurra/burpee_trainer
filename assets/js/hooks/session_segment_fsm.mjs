@@ -607,23 +607,36 @@ export function segmentTransition(state, event) {
 			};
 		}
 
-		case "COUNTDOWN_DONE":
+		case "COUNTDOWN_DONE": {
+			// A workout picked up again starts its clock where it was (elapsedSec).
+			const elapsedSec = event.elapsedSec || 0;
+			const frame = currentFrame(state.timeline, elapsedSec);
 			return {
 				state: {
 					...state,
 					mode: "running",
 					clock: {
 						...state.clock,
-						startTime: event.now || null,
+						elapsedSec,
+						startTime: elapsedSec > 0 ? event.now - elapsedSec * 1_000 : event.now || null,
 						totalDurationSec: totalDurationSec(state.timeline),
 					},
 					reps: {
 						...state.reps,
-						previousFrame: currentFrame(state.timeline, 0),
+						previousFrame: frame,
 					},
+					// Mid-rep, that rep's beep has been heard.
+					beeps:
+						elapsedSec > 0 && isBurpeeEvent(frame?.event)
+							? {
+									...state.beeps,
+									lastRepIndex: Math.floor(frame.phase_elapsed / frame.event.sec_per_rep),
+								}
+							: state.beeps,
 				},
 				commands: [{ type: "startAnimationFrame" }],
 			};
+		}
 
 		case "TICK":
 			if (state.mode !== "running") return { state, commands: [] };

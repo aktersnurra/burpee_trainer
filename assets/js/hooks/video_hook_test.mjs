@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { readVideoFinish } from "./video_finish.mjs";
 import VideoHook from "./video_hook.js";
 
 function listenable(listeners) {
@@ -126,6 +127,26 @@ test("started video session reveals completion when playback ends, with the time
 	assert.deepEqual(ctx.pushes, [
 		{ name: "video_ended", payload: { watched_sec: 600 } },
 	]);
+});
+
+test("a video that ends without a connection is kept for the next join", async () => {
+	const ctx = harness("42");
+	const kept = new Map();
+	ctx.hook.storage = {
+		getItem: (key) => kept.get(key) ?? null,
+		setItem: (key, value) => kept.set(key, value),
+		removeItem: (key) => kept.delete(key),
+	};
+	ctx.hook.pushEvent = () => Promise.reject(new Error("not connected"));
+	ctx.el.currentTime = 600;
+	ctx.listeners.get("ended")();
+	await new Promise((resolve) => setImmediate(resolve));
+
+	const finish = { session_id: 42, watched_sec: 600 };
+	assert.deepEqual(readVideoFinish(ctx.hook.storage), finish);
+	// A day later it is no longer sent.
+	assert.equal(readVideoFinish(ctx.hook.storage, Date.now() + 25 * 60 * 60 * 1_000), null);
+	assert.equal(kept.size, 0);
 });
 
 // A target as LiveView renders it: Finish early, or anything else on the page.

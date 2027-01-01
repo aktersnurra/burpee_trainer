@@ -76,7 +76,8 @@ Pace and breath are data, never decoration. Finish (4a2) keeps the light tokens.
 ```
 
 Screens are four parts: the workout line on top, the title block (name and a muted line),
-the number or the sink in the middle, and the foot (rest's `7/20` or the camera-lost chip).
+the number or the sink in the middle, and the foot (in a rest or a long wait,
+sets and reps done of all, and what the next set asks). The camera-lost chip is at the top right.
 Actions are 44px round chips with an icon, an `aria-label` and a `title`: continue without
 camera, try the camera again, finish early, abort. Finish early and Abort ask before they act:
 the first tap arms one (`aria-pressed`, "Tap again to …"), its question takes the title's and

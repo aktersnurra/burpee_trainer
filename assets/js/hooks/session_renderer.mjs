@@ -90,6 +90,8 @@ export class SessionRenderer {
 				"#count",
 				"#count-on-fill",
 				"#set-progress",
+				"#rep-position",
+				"#rest-next",
 				"#session-meta",
 				"#session-camera-lost",
 				"#total-reps-accessible",
@@ -744,6 +746,7 @@ export class SessionRenderer {
 		if (paused) this.sink?.hold();
 		this.writeCount({ visibility: paused ? "hidden" : "" });
 		this.updateSetProgress(this.currentSetProgress);
+		if (paused) this.updateRestReps();
 
 		this.updateAccessibleState({
 			state: this.currentVisualState,
@@ -766,6 +769,7 @@ export class SessionRenderer {
 		this.lastPulseValue = null;
 		this.currentSetProgress = null;
 		this.updateSetProgress(null);
+		this.updateRestReps();
 		const countEl = this.node("#count");
 		if (countEl) {
 			this.setCountLengthClass(countEl, "");
@@ -824,7 +828,9 @@ export class SessionRenderer {
 		if (resting || visual.state === "count_in") this.renderRestState(model);
 		this.renderSink(resting && !this.paused, model.restTimeLeftSec);
 
-		this.updateSetProgress(resting ? model.setProgress : null);
+		const waiting = resting || draining;
+		this.updateSetProgress(waiting ? model.setProgress : null);
+		this.updateRestReps(...(waiting ? [model.repPosition, model.nextReps] : []));
 		if (model.timeLeftSec !== undefined) this.renderTimer(model.timeLeftSec);
 		if (model.totalDone !== undefined) this.updateTotalCounter(model.totalDone);
 		if (model.totalTarget !== undefined) this.updateTotalGoal(model.totalTarget);
@@ -852,6 +858,7 @@ export class SessionRenderer {
 		this.fillAt = null;
 		this.updateWorkFill(0);
 		this.updateSetProgress(null);
+		this.updateRestReps();
 		this.lastPulseValue = null;
 	}
 
@@ -878,7 +885,18 @@ export class SessionRenderer {
 		this.writeCount({ text, visibility, identity: "restCount" });
 	}
 
-	// Sets done over sets in the workout, in the foot slot during rest.
+	// Reps done of all, and the next set's, beside the sets in the foot slot.
+	updateRestReps(repPosition = null, nextReps = null) {
+		const reps = this.node("#rep-position");
+		this.setText(reps, repPosition, "repPositionText");
+		this.setHidden(reps, this.paused || repPosition == null, "repPositionHidden");
+		const next = this.node("#rest-next");
+		const text = nextReps == null ? "" : `Next: ${nextReps} ${nextReps === 1 ? "rep" : "reps"}`;
+		this.setText(next, text, "restNextText");
+		this.setHidden(next, this.paused || nextReps == null, "restNextHidden");
+	}
+
+	// Sets done over sets in the workout, in the foot slot during a rest or a long wait.
 	updateSetProgress(value) {
 		const setProgress = this.node("#set-progress");
 		const text = value ?? null;

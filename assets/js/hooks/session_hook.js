@@ -1,3 +1,4 @@
+import { clearProgress, loadProgress, saveProgress } from "./session_progress.mjs";
 import { SessionAudio } from "./session_audio.mjs";
 import {
   cameraRepTimesBySet,
@@ -47,6 +48,9 @@ const LATE_REP_GRACE_MS = 2_000;
 // finish screen takes a correction.
 const SHORT_LAST_SET_WAIT_MS = 10_000;
 
+// How often a running workout's place is kept, besides at each counted rep.
+const KEEP_PROGRESS_SEC = 1;
+
 // Holding − or + on the finish screen: the wait before it repeats, and the fastest pace.
 const REP_HOLD_DELAY_MS = 400;
 const REP_HOLD_FASTEST_MS = 50;
@@ -69,6 +73,10 @@ function restoredProvenance(draft) {
     return { burpeeCountProvenance: "camera_confirmed" };
   }
   return {};
+}
+
+function plannedSec(timeline) {
+  return timeline.reduce((total, event) => total + eventDurationSec(event), 0);
 }
 
 // −1 or +1 for the finish screen's rep buttons, else null.
@@ -105,6 +113,9 @@ function setRanShort(timeline, frame, repTimes) {
 }
 
 const SessionHook = {
+  // The workout this page picks up, until its clock runs (session_progress.mjs).
+  resumeFrom: null,
+
   mounted() {
     this.lifecycleGeneration = (this.lifecycleGeneration || 0) + 1;
     this.lifecycleDestroyed = false;
@@ -215,6 +226,7 @@ const SessionHook = {
 
     this.onVisibility = () => {
       if (document.visibilityState === "hidden") {
+        this.keepProgress();
         if (!this.paused && this.startTime !== null) {
           this.dispatchSegment({
             type: "VISIBILITY_HIDDEN",
@@ -265,10 +277,19 @@ const SessionHook = {
     this.clientSessionId = this.el.dataset.clientSessionId;
     this.initializeSessionStore();
     this.renderer.resetReady();
+    this.resumeFrom = loadProgress(
+      { sessionId: this.sessionId, contentHash: this.contentHash },
+      this.progressStorage,
+    );
+    const choices = readStartChoices(this.startChoiceStorage);
     this.dispatchFlow({
       type: "SESSION_READY",
       workoutTimeline: workoutTimelineFromProgram(this.program),
-      choices: readStartChoices(this.startChoiceStorage),
+      // Picked up, the warmup is behind; a camera that missed the first part has no count of
+      // the whole, so the schedule carries on.
+      choices: this.resumeFrom
+        ? { camera: choices.camera && this.resumeFrom.cadence_ms !== null, warmup: false }
+        : choices,
     });
     // A session that was finishing reopens on its finish screen; anything else starts.
     const bootGeneration = this.lifecycleGeneration;
@@ -556,6 +577,8 @@ const SessionHook = {
         if (this.inMemoryCompletionDraft === draft) {
           this.completionDraftPending = false;
         }
+        // The finish screen is what comes back from here.
+        clearProgress(this.sessionId, this.progressStorage);
         return true;
       })
       .catch(() => {
@@ -945,6 +968,7 @@ const SessionHook = {
         await Promise.resolve(
           store?.discardSession?.(this.sessionId, this.contentHash),
         ).catch(() => undefined);
+        clearProgress(this.sessionId, this.progressStorage);
         if (this.lifecycleActive(generation)) window.location.assign("/");
       },
       refused,
@@ -1226,7 +1250,13 @@ const SessionHook = {
         totalDone: this.segment.reps.burpeeCountDone,
         totalTarget: this.segment.reps.burpeeCountTarget,
         timeLeftSec: this.segment.clock.totalDurationSec,
-        sessionProgress: this.activeSegment === "workout" ? 0 : null,
+        sessionProgress:
+          this.activeSegment === "workout"
+            ? sessionProgressForElapsed(
+                this.resumeFrom?.elapsed_sec ?? 0,
+                plannedSec(this.timeline),
+              )
+            : null,
       });
       this.renderer.renderDisplayModel(model);
     };
@@ -1283,7 +1313,8 @@ const SessionHook = {
 
   beginSegment() {
     const now = performance.now();
-    this.dispatchSegment({ type: "COUNTDOWN_DONE", now });
+    const resume = this.activeSegment === "workout" ? this.resumeFrom : null;
+    this.dispatchSegment({ type: "COUNTDOWN_DONE", now, elapsedSec: resume?.elapsed_sec });
     if (document.visibilityState === "hidden") {
       this.dispatchSegment({ type: "VISIBILITY_HIDDEN", now });
       this.hiddenAt = this.segment.clock.hiddenAt;
@@ -1291,6 +1322,7 @@ const SessionHook = {
 
     if (this.activeSegment === "workout") {
       this.startPoseObservation();
+      this.resumeFrom = null;
     }
 
     this.updatePauseActionsVisibility();
@@ -1309,7 +1341,7 @@ const SessionHook = {
     this.segment = initialSegmentState();
     this.dispatchSegment({
       type: "SEGMENT_READY",
-      timeline,
+      timeline: (segment === "workout" && this.resumeFrom?.timeline) || timeline,
       burpeeCountTarget,
     });
     this.dispatchSegment({ type: "COUNTDOWN_START", now: performance.now() });
@@ -1321,6 +1353,25 @@ const SessionHook = {
     const now = performance.now();
     const elapsed = (now - this.startTime) / 1000;
     this.dispatchSegment({ type: "TICK", elapsedSec: elapsed });
+    if (Math.abs(elapsed - (this.progressKeptAt ?? 0)) >= KEEP_PROGRESS_SEC) this.keepProgress();
+  },
+
+  // Keeps where the workout is, so a page the phone closes picks it up there.
+  keepProgress() {
+    if (this.activeSegment !== "workout" || this.startTime === null) return;
+    const elapsedSec = this.segment.clock.elapsedSec;
+    if (!(elapsedSec > 0)) return;
+    this.progressKeptAt = elapsedSec;
+    saveProgress(
+      {
+        session_id: this.sessionId,
+        content_hash: this.contentHash,
+        elapsed_sec: elapsedSec,
+        timeline: this.timeline,
+        cadence_ms: this.cameraPaced() ? this.tracking.cadenceMs : null,
+      },
+      this.progressStorage,
+    );
   },
 
   renderRunningFrame(elapsed, frameAtTick) {
@@ -1482,8 +1533,9 @@ const SessionHook = {
 
   startPoseObservation() {
     this.resetPoseTracker();
-    this.tracking = startTrackingObserver(this.tracking, this.trackerReadiness);
-    this.cameraSetRepTimes = [];
+    const cadenceMs = this.resumeFrom?.cadence_ms ?? [];
+    this.tracking = startTrackingObserver(this.tracking, this.trackerReadiness, cadenceMs);
+    this.cameraSetRepTimes = cameraRepTimesBySet(this.timeline, cadenceMs);
   },
 
   cameraPaced() {
@@ -1584,6 +1636,7 @@ const SessionHook = {
     ) {
       this.dispatchSegment({ type: "END_SET", elapsedSec: now });
     }
+    if (this.tracking.cadenceMs.length > countedBefore) this.keepProgress();
   },
 
   updatePoseStatus({ state, reason }) {
@@ -1595,6 +1648,7 @@ const SessionHook = {
         type: "TRACKING_DEGRADED",
         reason: reason || "tracking_lost",
       });
+      this.keepProgress();
       // Nothing is left to wait for: the camera will not count the last set's reps.
       if (this.pendingWorkoutResult) this.completeWorkoutSegment();
     }
@@ -1694,10 +1748,17 @@ const SessionHook = {
       });
       return;
     }
+    // Picked up again and ended before its clock runs: what was done before is kept.
+    const resume = this.activeSegment === "workout" ? this.resumeFrom : null;
+    if (resume) {
+      this.startPoseObservation();
+      this.resumeFrom = null;
+    }
     if (
-      this.activeSegment === "warmup" ||
-      this.countdownCount !== null ||
-      this.startTime === null
+      !resume &&
+      (this.activeSegment === "warmup" ||
+        this.countdownCount !== null ||
+        this.startTime === null)
     ) {
       this.dispatchTrackerCommand("pose-tracker:stop");
       this.dispatchFlow({
@@ -1706,7 +1767,7 @@ const SessionHook = {
       });
       return;
     }
-    const elapsed = this.segment?.clock?.elapsedSec ?? 0;
+    const elapsed = resume?.elapsed_sec ?? this.segment?.clock?.elapsedSec ?? 0;
     this.finishingEarly = true;
     this.dispatchSegment({ type: "FINISH_EARLY", elapsedSec: elapsed });
     this.finishingEarly = false;

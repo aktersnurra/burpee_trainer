@@ -266,6 +266,22 @@ Reps in a count-in, while paused or hidden, or after the count is final never co
 
 No application API request, LiveView event, telemetry push, or trace upload occurs because of tracking status during exercise. Same-origin camera model/WASM asset loading is limited to camera startup and may fail without blocking the no-camera workout path.
 
+## Picking a workout up again
+
+A phone can close the page of a running workout (sleep, memory, a call). The hook keeps the
+workout's place in `localStorage` (`session_progress.mjs`) every second, at each counted rep,
+and as the page hides: the clock, the timeline as the sets shaped it, and the camera's reps.
+Opening the session again skips the warmup, counts in, and runs on from there; time away does
+not count, as while the page is hidden. With the camera on, it sets up again and counts on from
+the reps it had. If the camera was not counting before, the schedule carries on without it, as a
+part count is no count. Finishing early before the clock runs keeps what was done. The place is
+dropped once the finish screen's draft is stored, or the session is discarded.
+
+A video's finish screen lives in its LiveView, so the device keeps a copy (`video_finish.mjs`):
+the hook writes it as the video ends, connected or not, and the server sends every later change.
+It goes with every join (`BurpeeTrainerWeb.VideoFinish` checks it), which opens the finish
+screen again after a dropped connection or a closed page. It is kept for a day.
+
 ## Intra-rep recovery and rest
 
 The semantic states remain distinct:

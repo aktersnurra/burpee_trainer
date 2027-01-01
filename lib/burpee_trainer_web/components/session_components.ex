@@ -161,18 +161,24 @@ defmodule BurpeeTrainerWeb.SessionComponents do
           </svg>
         </div>
 
+        <span
+          id="session-camera-lost"
+          class="session-chip"
+          hidden
+          role="img"
+          aria-label="Camera stopped counting"
+          title="Camera stopped counting"
+        >
+          <.icon name="hero-video-camera-slash" class="size-6" />
+        </span>
+
         <div class="session-foot">
-          <span id="set-progress" class="qs-tabular" hidden aria-hidden="true"></span>
-          <span
-            id="session-camera-lost"
-            class="session-chip"
-            hidden
-            role="img"
-            aria-label="Camera stopped counting"
-            title="Camera stopped counting"
-          >
-            <.icon name="hero-video-camera-slash" class="size-6" />
-          </span>
+          <%!-- A rest, or a long wait inside a set: where the workout is, and what comes next. --%>
+          <div class="session-position qs-tabular" aria-hidden="true">
+            <p id="rest-next" hidden></p>
+            <span id="set-progress" data-unit="sets" hidden></span>
+            <span id="rep-position" data-unit="reps" hidden></span>
+          </div>
         </div>
 
         <div id="session-pause-actions" aria-hidden="true" inert="inert">

@@ -76,7 +76,12 @@ export function runningDisplayModel({
 						: 0,
 		countdownDots: null,
 		restTimeLeftSec: isRest ? remainingSec : null,
-		setProgress: visual.state === "rest" ? setProgressForFrame(timeline, frame) : null,
+		...positionForFrame({
+			shown: visual.state === "rest" || Boolean(beat?.longWait),
+			timeline,
+			frame,
+			totalDone,
+		}),
 		sessionProgress,
 		repProgress,
 		totalDone,
@@ -164,7 +169,7 @@ export function beatState({
 	const repOn = done + 1;
 	const next = beatOf(repOn);
 	const draining = done >= 1 && t < next - EPS;
-	const { fill, lead } = draining
+	const { fill, lead, longWait = false } = draining
 		? waitFor(next, doneAt[done - 1])
 		: { fill: clamp((t - next) / a), lead: null };
 	const pace = !cameraTrusted
@@ -173,7 +178,7 @@ export function beatState({
 			? "behind"
 			: lastPace();
 
-	return { repOn, done, fill, draining, pace, lead };
+	return { repOn, done, fill, draining, pace, lead, longWait };
 
 	// The line from the rep done at `from` to the beat at `to`, and its 3, 2, 1.
 	function waitFor(to, from) {
@@ -182,6 +187,7 @@ export function beatState({
 		return {
 			fill: clamp(left / gap),
 			draining: true,
+			longWait: gap > 3 + EPS,
 			lead: gap > 3 + EPS && left <= 3 + EPS ? Math.ceil(left - EPS) : null,
 		};
 	}
@@ -190,6 +196,23 @@ export function beatState({
 		if (!cameraTrusted || done < 1) return "steady";
 		return dueOf(done) - doneAt[done - 1] >= 0.2 * a - EPS ? "ahead" : "steady";
 	}
+}
+
+// Where the workout is, for a moment with time to read it: a rest, or a wait over three
+// seconds between two reps. Sets and reps done of all, and the next set's reps in a rest (a
+// wait already shows its count).
+function positionForFrame({ shown, timeline, frame, totalDone }) {
+	if (!shown) return { setProgress: null, repPosition: null, nextReps: null };
+	const reps = timeline.reduce((total, event) => total + (event.reps || 0), 0);
+	const next =
+		eventKind(frame?.event) === "rest"
+			? timeline.slice(frame.index + 1).find((event) => eventKind(event) === "work")
+			: null;
+	return {
+		setProgress: setProgressForFrame(timeline, frame),
+		repPosition: Number.isInteger(totalDone) ? `${totalDone}/${reps}` : null,
+		nextReps: next?.reps ?? null,
+	};
 }
 
 function setProgressForFrame(timeline, frame) {

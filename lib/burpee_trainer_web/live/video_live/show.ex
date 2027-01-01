@@ -4,14 +4,15 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
   finish screen as a plan session (`SessionComponents.completion_review`). Finish early,
   Abort and the finish screen's trash ask in place before they act. With the device's camera
   on (`StartChoices`), the camera counts the reps as the video plays (`VideoHook`, the
-  `PoseTracker`), and the finish screen starts at its count.
+  `PoseTracker`), and the finish screen starts at its count. The device keeps the finish
+  screen (`VideoFinish`), so a dropped connection or a closed page opens it again.
   """
 
   use BurpeeTrainerWeb, :live_view
 
   alias BurpeeTrainer.Workouts
   alias BurpeeTrainer.Workouts.WorkoutSession
-  alias BurpeeTrainerWeb.{Fmt, Params, SessionComponents, StartChoices}
+  alias BurpeeTrainerWeb.{Fmt, Params, SessionComponents, StartChoices, VideoFinish}
 
   # The plan session's finish screen choices, so a video logs the same way.
   @mood_options SessionComponents.mood_options()
@@ -35,21 +36,60 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
     scope = socket.assigns.current_scope
 
     with {:ok, video_id} <- Params.positive_id(video_id),
-         {:ok, session_id} <- Params.positive_id(session_id),
-         {:ok,
-          %WorkoutSession{
-            source_kind: :video,
-            workout_video_id: ^video_id,
-            video_snapshot: snapshot
-          } = workout_session} <- Workouts.resume_session(scope, session_id) do
-      {:ok,
-       socket
-       |> assign(:camera?, camera?(socket, session))
-       |> mount_video_session(video_id, snapshot, workout_session)}
+         {:ok, session_id} <- Params.positive_id(session_id) do
+      case Workouts.resume_session(scope, session_id) do
+        {:ok,
+         %WorkoutSession{
+           source_kind: :video,
+           workout_video_id: ^video_id,
+           video_snapshot: snapshot
+         } = workout_session} ->
+          {:ok,
+           socket
+           |> assign(:camera?, camera?(socket, session))
+           |> mount_video_session(video_id, snapshot, workout_session)
+           |> restore_finish(kept_finish(socket, session_id))}
+
+        # Saved already, as when the answer was lost with the connection.
+        {:error, %Workouts.Error{code: :session_already_completed}} ->
+          {:ok, push_navigate(socket, to: ~p"/?#{%{saved: session_id}}")}
+
+        _unavailable ->
+          unavailable_video(socket)
+      end
     else
-      _unavailable -> unavailable_video(socket)
+      _invalid -> unavailable_video(socket)
     end
   end
+
+  defp kept_finish(socket, session_id) do
+    if connected?(socket),
+      do: VideoFinish.from_connect_params(get_connect_params(socket), session_id)
+  end
+
+  defp restore_finish(socket, %{watched_sec: watched} = finish) do
+    counted = if socket.assigns.camera?, do: finish[:counted_reps]
+
+    socket
+    |> assign(:finished?, true)
+    |> assign(:watched_sec, min(watched, socket.assigns.video.duration_sec))
+    |> assign(:counted_reps, counted)
+    |> assign(:reps, finish[:reps] || counted || socket.assigns.reps)
+    |> assign(:mood, finish[:mood])
+    |> assign(:tags, finish[:tags] || [])
+    |> assign_note(finish[:note] || "")
+  end
+
+  defp restore_finish(socket, _none), do: socket
+
+  # The note renders from the form, so what is typed survives a tap on a mood or tag.
+  defp assign_note(socket, note) do
+    changeset = Ecto.Changeset.change(socket.assigns.workout_session, note_post: note)
+    assign(socket, note: note, form: to_form(changeset))
+  end
+
+  defp keep_on_device(socket),
+    do: push_event(socket, "video_finish", VideoFinish.to_device(socket.assigns))
 
   # The device's camera choice, as Home's toggle left it.
   defp camera?(socket, session) do
@@ -120,7 +160,9 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
     celebrate? = socket.assigns.armed != "finish"
 
     {:noreply,
-     assign(socket, finished?: true, celebrate?: celebrate?, armed: nil, watched_sec: watched)}
+     socket
+     |> assign(finished?: true, celebrate?: celebrate?, armed: nil, watched_sec: watched)
+     |> keep_on_device()}
   end
 
   # The first tap asks; the question shows until a second tap, or a tap anywhere else.
@@ -154,7 +196,7 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
 
   def handle_event("step_reps", %{"step" => step}, socket) when step in ["-1", "1"] do
     reps = max(socket.assigns.reps + String.to_integer(step), 0)
-    {:noreply, assign(socket, :reps, reps)}
+    {:noreply, socket |> assign(:reps, reps) |> keep_on_device()}
   end
 
   def handle_event("step_reps", _params, socket), do: {:noreply, socket}
@@ -162,9 +204,12 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
   def handle_event("set_mood", %{"mood" => mood}, socket) do
     case Enum.find(@mood_options, fn {_label, value} -> Integer.to_string(value) == mood end) do
       # Tapping the chosen mood again clears it: mood is optional.
-      {_label, value} when value == socket.assigns.mood -> {:noreply, assign(socket, :mood, nil)}
-      {_label, value} -> {:noreply, assign(socket, :mood, value)}
-      nil -> {:noreply, socket}
+      {_label, value} ->
+        mood = if value != socket.assigns.mood, do: value
+        {:noreply, socket |> assign(:mood, mood) |> keep_on_device()}
+
+      nil ->
+        {:noreply, socket}
     end
   end
 
@@ -173,22 +218,19 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
   def handle_event("toggle_tag", %{"tag" => tag}, socket) when tag in @tag_values do
     tags = socket.assigns.tags
     tags = if tag in tags, do: List.delete(tags, tag), else: [tag | tags]
-    {:noreply, assign(socket, :tags, tags)}
+    {:noreply, socket |> assign(:tags, tags) |> keep_on_device()}
   end
 
   def handle_event("toggle_tag", _params, socket), do: {:noreply, socket}
 
   def handle_event("validate", %{"workout_session" => params}, socket) when is_map(params) do
     case own_video_session(socket) do
-      {:ok, session} ->
-        note = string_param(params, "note_post", socket.assigns.note)
-
-        # The note renders from the form, so what is typed survives a tap on a mood or tag.
+      {:ok, _session} ->
         {:noreply,
          socket
-         |> assign(:note, note)
-         |> assign(:form, to_form(Ecto.Changeset.change(session, note_post: note)))
-         |> assign(:reps, typed_reps(params, socket.assigns.reps))}
+         |> assign_note(string_param(params, "note_post", socket.assigns.note))
+         |> assign(:reps, typed_reps(params, socket.assigns.reps))
+         |> keep_on_device()}
 
       :refused ->
         {:noreply, socket}
@@ -339,6 +381,7 @@ defmodule BurpeeTrainerWeb.VideoLive.Show do
               id="pose-tracker"
               phx-hook="PoseTracker"
               phx-update="ignore"
+              phx-mounted={JS.ignore_attributes(["data-stage", "data-pose-tracker-ready"])}
               data-stage="setup"
               role="dialog"
               aria-modal="true"

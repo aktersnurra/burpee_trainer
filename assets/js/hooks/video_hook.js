@@ -11,6 +11,8 @@
 // then on count, and the end carries them. A camera that cannot start (stage `failed`) offers
 // Retry or Continue without camera (stage `off`), and then the video plays as without one.
 
+import { writeVideoFinish } from "./video_finish.mjs";
+
 // The plan session's hold for a raised hand, in sampled frames. Its own step name, so the
 // tracker's camera-setup timer, which starts a plan workout on its own, never fires here.
 const PLAY_STEP = "video_play";
@@ -92,7 +94,10 @@ const VideoHook = {
 			const payload = { watched_sec: Math.round(this.el.currentTime || 0) };
 			if (this.stage === "live") payload.counted_reps = this.reps;
 			if (this.stage === "live" || this.stage === "setup") command("pose-tracker:stop");
-			this.pushEvent("video_ended", payload);
+			// Kept first: without a connection the event goes nowhere, and the next join then
+			// opens the finish screen from this copy.
+			writeVideoFinish({ session_id: Number(this.sessionId), ...payload }, this.storage);
+			this.pushEvent("video_ended", payload)?.catch?.(() => {});
 		};
 
 		// Listened for on the page: LiveView replaces the button as it arms and lets go.

@@ -87,8 +87,10 @@ Every screen is built from four parts, the ones that make pause read like Home:
   (`--text-body`, `--session-muted`), centred, 150 pt from the top. Camera setup, count-in and
   pause have one; sets and rest do not.
 - **The hero**, centred on the screen's middle: the number, the sink's disc, the pause mark.
-- **The foot slot**, 120 pt above the bottom: the screen's one secondary thing (rest's `7/20`,
-  the camera chip). Every icon in the runner is the same **chip**: a 48 pt (`--pill-h`) quiet
+- **The foot slot**, 120 pt above the bottom (28 pt on a short screen): where the workout is,
+  sets and reps done of all (`7/20 sets`, `31/70 reps`), with the next set's reps over them in
+  a rest. It shows in a rest and in a wait over three seconds between two reps, when there is
+  time to read it; work and the count-in have none. Every icon in the runner is the same **chip**: a 48 pt (`--pill-h`) quiet
   round button in `--session-track` with a 24 pt heroicon in `--session-ink`.
 
 The number is Geist 700 with tight tracking and tabular figures, fitted to about half the
@@ -153,7 +155,7 @@ the set begins.
 
 ### Camera lost
 
-When the camera is lost, one low buzz plays and the camera-slash chip shows in the foot slot
+When the camera is lost, one low buzz plays and the camera-slash chip shows at the top right
 for the rest of the workout.
 The fill returns to the clock and `--pace-steady`; pace colours and pitches stop. Camera
 trust is never restored within the workout.

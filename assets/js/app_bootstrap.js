@@ -9,6 +9,7 @@ import NumberNudge from "./hooks/number_nudge.mjs";
 import HomePendingSession from "./hooks/home_pending_session.mjs";
 import HomeStartChoice from "./hooks/home_start_choice.mjs";
 import { readStartChoices } from "./hooks/start_choices.mjs";
+import { readVideoFinish, writeVideoFinish } from "./hooks/video_finish.mjs";
 import SheetDrag from "./hooks/sheet_drag.mjs";
 import SessionHook from "./hooks/session_hook";
 import SessionCompleted from "./hooks/session_completed.mjs";
@@ -28,7 +29,12 @@ export function startApp(PoseTracker) {
 		dom: viewTransitions(),
 		// Read at every join, so a Home reached by live navigation renders the start choices as
 		// the device remembers them now, not as they were when the page loaded.
-		params: () => ({ _csrf_token: csrfToken, start_choices: readStartChoices() }),
+		// A video's finish screen goes too: it opens again after a dropped connection.
+		params: () => ({
+			_csrf_token: csrfToken,
+			start_choices: readStartChoices(),
+			video_finish: readVideoFinish(),
+		}),
 		hooks: {
 			NavBar,
 			CoachLink,
@@ -57,6 +63,9 @@ export function startApp(PoseTracker) {
 	window.addEventListener("phx:page-loading-stop", (_info) => {
 		topbar.hide();
 	});
+
+	// The server sends a video's finish screen after every change to it.
+	window.addEventListener("phx:video_finish", ({ detail }) => writeVideoFinish(detail));
 
 	sessionCurtain();
 	savedTransition();
