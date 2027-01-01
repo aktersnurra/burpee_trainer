@@ -198,7 +198,9 @@ you are on is *n + 1*. Beats never move; the rep beep sounds on each.
   done on time. The line always starts at the top, however early the rep came, so its height
   is the share of the wait that is left. From across the room a rising block means go and a
   falling blue line means wait; blue is rest everywhere in the runner.
-- **The set's last rep** has no gap; the rest follows (see Sets that follow the camera).
+- **The set's last rep** has no gap; the rest follows (see Sets that follow the camera). When
+  another set follows with no rest between, the line falls to that set's first beat, with its
+  rep count and the 3, 2, 1, as between two reps.
 
 A rep is done when the camera counts it; without the camera, or after it is lost, at its due
 time.
@@ -230,10 +232,13 @@ early or late. The next rep or set always keeps its beat.
    beat (whose beep is the behind pitch) until it is counted.
 3. **Still short at 0:03.** The count-in takes over three seconds before the next set with its
    lead beeps; the missing reps stay missing, and the next set starts with its own count.
-4. **The last set** runs on until the camera counts its last rep or the athlete finishes
-   early from pause. The two-second wait for a last rep after the workout's time
-   (`LATE_REP_GRACE_MS`) becomes this open wait while the set is short. A complete last set
-   finishes as now.
+4. **The last set**, while short, stays on screen with its count after the workout's time. It
+   ends when the camera counts its last rep, or when none comes for a rep's time plus two
+   seconds, at least ten (`SHORT_LAST_SET_WAIT_MS`): the camera can miss a rep, and the finish
+   screen takes a correction. Each counted rep starts the wait again, and a pause holds it. A
+   complete last set keeps the two-second wait (`LATE_REP_GRACE_MS`).
+
+Without the camera a set's rest starts at its last rep's due time.
 
 Which reps count changes accordingly: a rep landing in a rest counts for the set before it
 while that set is short of its reps and the count-in has not started. Otherwise the existing
@@ -287,7 +292,7 @@ Without the camera, every rep beep is the steady one and the counted click never
   counted reps and their times (replacing `workVisualState`'s `work_recovery` and in-set
   `rest_count_in`); the overrun and count-in takeover; the elapsed-time workout line only.
 - `assets/js/hooks/session_segment_fsm.mjs`: a late set extends into its rest
-  (the counterpart of `endSetEarly`), the count-in cut-off, the last set's open wait.
+  (the counterpart of `endSetEarly`), the count-in cut-off, the last set's wait.
 - `assets/js/hooks/session_hook.js`: rep eligibility in a rest while the set is short;
   pace-pitched rep cues; the counted cue.
 - `assets/js/hooks/session_audio.mjs`: ahead and behind pitches, counted, rest, lost.
@@ -305,7 +310,7 @@ Without the camera, every rep beep is the steady one and the counted click never
   their due time without the camera and after loss; lead beeps only for gaps over 3 s.
 - Segment tests: an early set ends and its rest grows (existing); a late set runs into its
   rest and the rest shrinks; the count-in at 0:03 cuts a short set off and the next set
-  starts on time with its own count; the last set waits for its last rep or Finish early.
+  starts on time with its own count; the last set waits for its last rep, for a limited time.
 - Rep eligibility: a rep in a rest counts for a short set before the count-in and not after;
   the two-second grace still applies to a complete set.
 - Flow test: a camera session that is ahead, steady, behind and runs into a rest keeps the

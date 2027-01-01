@@ -357,6 +357,32 @@ test("the set's last rep has no gap after it", () => {
 	assert.equal(last.lead, null);
 });
 
+test("a set done before another with no rest between leads into it", () => {
+	const next = { kind: "work", reps: 3, sec_per_rep: 20, sec_per_burpee: 8 };
+	const at = (timeline, elapsed, counted) =>
+		runningDisplayModel({
+			timeline,
+			frame: { event: even, index: 0, phase_elapsed: elapsed, phase_remaining: 50 - elapsed },
+			countedAtSec: counted,
+			cameraTrusted: counted !== undefined,
+		});
+	const scheduled = at([even, next], 47);
+	assert.equal(scheduled.primaryCount, 3);
+	assert.equal(scheduled.visual.draining, true);
+	near(scheduled.visual.progress, 0.5);
+	assert.equal(scheduled.visual.lead, 3);
+
+	const counted = at([even, next], 45, [4, 14, 24, 34, 40]);
+	assert.equal(counted.primaryCount, 3);
+	near(counted.visual.progress, 0.5);
+	assert.equal(counted.visual.lead, null);
+
+	// Still short of its reps, the set keeps its own count.
+	assert.equal(at([even, next], 45, [4, 14, 24, 34]).primaryCount, 1);
+	// Before a rest there is no beat to wait for.
+	assert.equal(at([even, { kind: "rest", duration_sec: 9 }], 47).visual.draining, false);
+});
+
 test("a set shows the reps left by the beats, not a recovery clock", () => {
 	const model = runningDisplayModel({
 		timeline: [even],

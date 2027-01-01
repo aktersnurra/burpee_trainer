@@ -48,6 +48,7 @@ export function runningDisplayModel({
 				phaseElapsedSec: frame?.phase_elapsed || 0,
 				countedAtSec,
 				cameraTrusted,
+				nextSet: nextSetAfter(timeline, frame),
 			})
 		: null;
 	const visual = beat
@@ -71,7 +72,7 @@ export function runningDisplayModel({
 				: isRest
 					? formatClock(remainingSec)
 					: beat
-						? Math.max((event?.reps || 0) - beat.done, 0)
+						? beat.nextReps ?? Math.max((event?.reps || 0) - beat.done, 0)
 						: 0,
 		countdownDots: null,
 		restTimeLeftSec: isRest ? remainingSec : null,
@@ -82,6 +83,12 @@ export function runningDisplayModel({
 		totalTarget,
 		timeLeftSec,
 	};
+}
+
+// The set that starts the moment this one's time ends, with no rest between them.
+function nextSetAfter(timeline, frame) {
+	const next = timeline[(frame?.index ?? -1) + 1];
+	return Number.isInteger(frame?.index) && eventKind(next) === "work" ? next : null;
 }
 
 // A set that ran into its rest (runIntoRest): the share of that rest still left before the
@@ -113,8 +120,16 @@ const EPS = 1e-9;
 // order) or, without the camera, at its due time. The fill rises from the beat to the due
 // time and holds full until the rep is done. Then it is the wait for the next beat, 1 when
 // the rep is done and 0 on the beat: a line that falls from the top, however early the rep
-// came. The set's last rep has no gap: once it is done the set is over.
-export function beatState({ event, phaseElapsedSec, countedAtSec, cameraTrusted = false }) {
+// came. The set's last rep has no gap, as a rest or the finish follows it; when another set
+// follows at once (nextSet), its gap is the wait for that set's first beat, and nextReps is the
+// count that set starts on.
+export function beatState({
+	event,
+	phaseElapsedSec,
+	countedAtSec,
+	cameraTrusted = false,
+	nextSet = null,
+}) {
 	const reps = event?.reps || 0;
 	const c = Number(event?.sec_per_rep) || 0;
 	const configured = Number(event?.sec_per_burpee);
@@ -133,16 +148,25 @@ export function beatState({ event, phaseElapsedSec, countedAtSec, cameraTrusted 
 
 	const done = doneBy(t);
 	if (done >= reps) {
+		const end = Number.isFinite(event.duration_sec) ? event.duration_sec : reps * c;
+		if (nextSet && t < end - EPS) {
+			return {
+				repOn: reps,
+				done,
+				...waitFor(end, doneAt[reps - 1]),
+				pace: lastPace(),
+				nextReps: nextSet.reps || 0,
+			};
+		}
 		return { repOn: reps, done, fill: 0, draining: false, pace: lastPace(), lead: null };
 	}
 
 	const repOn = done + 1;
 	const next = beatOf(repOn);
 	const draining = done >= 1 && t < next - EPS;
-	const gap = done >= 1 ? next - doneAt[done - 1] : 0;
-	const left = next - t;
-	const fill = draining ? clamp(left / gap) : clamp((t - next) / a);
-	const lead = draining && gap > 3 + EPS && left <= 3 + EPS ? Math.ceil(left - EPS) : null;
+	const { fill, lead } = draining
+		? waitFor(next, doneAt[done - 1])
+		: { fill: clamp((t - next) / a), lead: null };
 	const pace = !cameraTrusted
 		? "steady"
 		: t > dueOf(repOn) + EPS
@@ -150,6 +174,17 @@ export function beatState({ event, phaseElapsedSec, countedAtSec, cameraTrusted 
 			: lastPace();
 
 	return { repOn, done, fill, draining, pace, lead };
+
+	// The line from the rep done at `from` to the beat at `to`, and its 3, 2, 1.
+	function waitFor(to, from) {
+		const gap = to - from;
+		const left = to - t;
+		return {
+			fill: clamp(left / gap),
+			draining: true,
+			lead: gap > 3 + EPS && left <= 3 + EPS ? Math.ceil(left - EPS) : null,
+		};
+	}
 
 	function lastPace() {
 		if (!cameraTrusted || done < 1) return "steady";

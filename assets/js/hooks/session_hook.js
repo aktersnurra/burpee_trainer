@@ -3,6 +3,7 @@ import {
   cameraRepTimesBySet,
   COUNT_IN_SEC,
   currentFrame,
+  eventDurationSec,
   initialSegmentState,
   segmentTransition,
 } from "./session_segment_fsm.mjs";
@@ -40,6 +41,11 @@ import {
 // How long after a set or the workout ends a rep the camera sees still counts for it: the
 // camera sees a rep as you stand up, which can be a moment after the bell.
 const LATE_REP_GRACE_MS = 2_000;
+
+// How long a last set still short of its reps waits for the next one before the workout ends
+// anyway: a rep's time and the grace, and never under this. The camera can miss a rep, and the
+// finish screen takes a correction.
+const SHORT_LAST_SET_WAIT_MS = 10_000;
 
 // Holding − or + on the finish screen: the wait before it repeats, and the fastest pace.
 const REP_HOLD_DELAY_MS = 400;
@@ -1170,7 +1176,7 @@ const SessionHook = {
       case "segmentDone": {
         // The camera sees a rep when you stand up, which can be a moment after the timer
         // ends; with tracking on, the count waits briefly for that last rep. A last set
-        // still short of its reps waits until the camera counts them or Finish early.
+        // still short of its reps waits longer, and anew after each rep it counts.
         // Finishing early happens while paused, when there is no rep to wait for.
         if (
           this.activeSegment === "workout" &&
@@ -1179,12 +1185,7 @@ const SessionHook = {
           !this.finishingEarly
         ) {
           this.pendingWorkoutResult = command.result;
-          if (!this.lastSetShort()) {
-            this.finalRepGraceTimeoutId = setTimeout(
-              () => this.completeWorkoutSegment(),
-              LATE_REP_GRACE_MS,
-            );
-          }
+          this.awaitFinalRep();
           break;
         }
         const result =
@@ -1331,6 +1332,14 @@ const SessionHook = {
       this.dispatchSegment({ type: "SET_SHORT", elapsedSec: elapsed });
       frame = currentFrame(this.timeline, elapsed);
     }
+    // Past the end, a last set still short of its reps stays on screen, behind.
+    if (paced && !frame && this.lastSetShort()) {
+      const index = this.timeline.findLastIndex((event) => event.kind === "work");
+      const event = this.timeline[index];
+      // A moment past the end, so a rep due exactly there reads late.
+      const phase_elapsed = eventDurationSec(event) + 0.001;
+      frame = { event, index, phase_elapsed, phase_remaining: 0 };
+    }
     const totalDone = paced ? this.tracking.cadenceMs.length : this.segment.reps.burpeeCountDone;
 
     const totalDurationSec = this.segment.clock.totalDurationSec;
@@ -1352,6 +1361,12 @@ const SessionHook = {
     this.renderer.renderDisplayModel(model);
 
     this.dispatchSegment({ type: "BEEP_FRAME", frame, beat: model.beat });
+
+    // By the schedule too, a set's rest starts once its last rep is done; the camera's sets
+    // end as it counts them (observePoseRep).
+    if (!paced && model.beat && model.beat.done >= (frame.event.reps || 0)) {
+      this.dispatchSegment({ type: "END_SET", elapsedSec: elapsed });
+    }
   },
 
   togglePause() {
@@ -1413,6 +1428,7 @@ const SessionHook = {
     if (this.paused) return;
     this.dispatchSegment({ type: "PAUSE", now: performance.now() });
     this.paused = true;
+    this.clearFinalRepWait();
     this.dispatchTrackerCommand("pose-tracker:suspend");
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = null;
@@ -1430,6 +1446,7 @@ const SessionHook = {
     this.dispatchTrackerCommand("pose-tracker:resume");
     this.resetPoseTracker();
     if (!this.rafId) this.rafId = requestAnimationFrame(() => this.tick());
+    if (this.pendingWorkoutResult) this.awaitFinalRep();
     this.renderer.updatePauseButton(false);
     this.updatePauseActionsVisibility();
   },
@@ -1525,8 +1542,14 @@ const SessionHook = {
           this.activeSegment === "workout" && document.visibilityState === "visible",
       });
       this.cameraSetRepTimes = cameraRepTimesBySet(this.timeline, this.tracking.cadenceMs);
-      if (this.tracking.cadenceMs.length > countedBefore) this.repCounted();
-      if (!this.finalRepGraceTimeoutId && !this.lastSetShort()) this.completeWorkoutSegment();
+      if (this.tracking.cadenceMs.length > countedBefore) {
+        this.repCounted();
+        if (this.finalRepShort) {
+          if (!this.lastSetShort()) return this.completeWorkoutSegment();
+          this.awaitFinalRep();
+          this.renderRunningFrame(this.segment.clock.elapsedSec, null);
+        }
+      }
       return;
     }
 
@@ -1590,10 +1613,25 @@ const SessionHook = {
     return (this.cameraSetRepTimes[last]?.length ?? 0) < (this.timeline[last].reps || 0);
   },
 
-  // Ends the workout after the grace for its last rep; the count is final from here.
-  completeWorkoutSegment() {
+  // The timer is done and the camera may still owe a rep: wait for it, but never for ever.
+  awaitFinalRep() {
+    this.clearFinalRepWait();
+    this.finalRepShort = this.lastSetShort();
+    const last = this.timeline.findLast((event) => event.kind === "work");
+    const waitMs = this.finalRepShort
+      ? Math.max(SHORT_LAST_SET_WAIT_MS, (last.sec_per_rep || 0) * 1_000 + LATE_REP_GRACE_MS)
+      : LATE_REP_GRACE_MS;
+    this.finalRepGraceTimeoutId = setTimeout(() => this.completeWorkoutSegment(), waitMs);
+  },
+
+  clearFinalRepWait() {
     if (this.finalRepGraceTimeoutId) clearTimeout(this.finalRepGraceTimeoutId);
     this.finalRepGraceTimeoutId = null;
+  },
+
+  // Ends the workout after the grace for its last rep; the count is final from here.
+  completeWorkoutSegment() {
+    this.clearFinalRepWait();
     const pending = this.pendingWorkoutResult;
     if (!pending) return;
     this.pendingWorkoutResult = null;

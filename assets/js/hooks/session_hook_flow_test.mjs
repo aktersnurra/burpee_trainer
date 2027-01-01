@@ -729,13 +729,50 @@ function waitingLastSet(repsDuringSet) {
 	return ctx;
 }
 
-test("a short last set waits for its last rep however long it takes", () => {
+test("a short last set waits for its last rep, on screen and behind", () => {
 	const ctx = waitingLastSet(1);
-	assert.equal(ctx.finalRepGraceTimeoutId ?? null, null);
 	assert.equal(ctx.flow.mode, "workout_running");
+	ctx.renderRunningFrame(8, null);
+	assert.equal(ctx.renderedModels.at(-1).primaryCount, 1);
+	assert.equal(ctx.renderedModels.at(-1).visual.pace, "behind");
 	ctx.observePoseRep({ index: 2 });
 	assert.notEqual(ctx.flow.mode, "workout_running");
 	ctx.destroyed();
+});
+
+test("a last rep the camera never counts does not hold the finish screen back", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const ctx = waitingLastSet(0);
+	t.mock.timers.tick(9_000);
+	// Each rep it does count starts the wait again.
+	ctx.observePoseRep({ index: 1 });
+	t.mock.timers.tick(9_000);
+	assert.equal(ctx.flow.mode, "workout_running");
+
+	// Paused, it waits for the athlete.
+	ctx.startTime = 1;
+	ctx.pause();
+	t.mock.timers.tick(60_000);
+	assert.equal(ctx.flow.mode, "workout_running");
+	ctx.resume();
+	t.mock.timers.tick(10_000);
+	assert.equal(ctx.flow.mode, "completion_review");
+	assert.equal(ctx.flow.completion.endedEarly, false);
+	ctx.destroyed();
+});
+
+test("without the camera, a set's rest starts when its last rep is done", () => {
+	const ctx = trackedContext([
+		{ kind: "work", reps: 2, sec_per_rep: 20, sec_per_burpee: 8 },
+		{ kind: "rest", duration_sec: 30 },
+		{ kind: "work", reps: 2, sec_per_rep: 20, sec_per_burpee: 8 },
+	]);
+	ctx.updatePoseStatus({ state: "lost" });
+	ctx.renderRunningFrame(27.9, currentFrame(ctx.timeline, 27.9));
+	assert.equal(currentFrame(ctx.timeline, 27.9).event.kind, "work");
+	ctx.renderRunningFrame(28.1, currentFrame(ctx.timeline, 28.1));
+	assert.equal(currentFrame(ctx.timeline, 28.2).event.kind, "rest");
+	assert.equal(currentFrame(ctx.timeline, 70).index, 2);
 });
 
 test("a complete last set keeps the brief wait for a rep the camera saw late", () => {
@@ -745,7 +782,7 @@ test("a complete last set keeps the brief wait for a rep the camera saw late", (
 	ctx.destroyed();
 });
 
-test("Finish early or losing the camera ends a last set's open wait", () => {
+test("Finish early or losing the camera ends a short last set's wait", () => {
 	const finished = waitingLastSet(1);
 	finished.paused = true;
 	finished.onFinishEarly();
